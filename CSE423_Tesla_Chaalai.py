@@ -1781,52 +1781,281 @@ def dumping_yard_aanko():
 
 
 # ---- feature 6: pothchari-ke dhakka + jonotar tara ----
-# (porer dhape ashbe)
+# Pothchari rasta paar hoy (shohore zebra crossing-e lal batti hole, ba jekhane sekhane).
+# Dhakka dile se pore jay, ar ragi jonota lathi niye tara kore. Dhore felle gonopituni.
+JONOTA_GOTI = 175.0          # ~29 km/h; tar beshi gotite chalale palano jay
+JONOTA_SOMOY = 15.0
 pothchari = []
 pothchari_level = 0
-jonota = []
-chhintai = None
-chhintai_shesh = False
+jonota = []                  # tara kora manush: dict(x, y, goti, rong, dol)
+jonota_somoy = 0.0
+JAMA_RONG = [(0.85, 0.20, 0.25), (0.20, 0.45, 0.80), (0.95, 0.95, 0.92), (0.95, 0.75, 0.15),
+             (0.30, 0.60, 0.35), (0.55, 0.30, 0.60), (0.90, 0.50, 0.20)]
 
 
 def rastar_majh(y):
     return rasta_kendro(y) if level == 1 else 0.0
 
 
+def rastar_adh():
+    return GRAM_HALF if level == 1 else HALF
+
+
+def pothchari_notun(samne=True):
+    # rastar ek pash theke onno pashe hete jabe
+    dik = random.choice([-1, 1])
+    adh = rastar_adh() + 25
+    zebra = None
+    if level >= 2 and signals and random.random() < 0.6:
+        s = random.choice(signals)
+        y = s[0] + 56 + random.uniform(-10, 10)
+        zebra = s
+    else:
+        y = gari_y + random.uniform(700, 1700) if samne else gari_y + random.uniform(400, 1700)
+    return {"off": -dik * adh, "y": y, "dik": dik, "goti": random.uniform(35, 55),
+            "opekkha": random.uniform(0.0, 3.0), "jama": random.choice(JAMA_RONG),
+            "lungi": random.choice([(0.20, 0.30, 0.60), (0.30, 0.30, 0.32), (0.45, 0.25, 0.20)]),
+            "zebra": zebra, "pora": 0.0, "dhakka": False, "pa": random.uniform(0, 6)}
+
+
 def pothchari_x(p):
-    return 0.0
+    return rastar_majh(p["y"]) + p["off"]
 
 
 def pothchari_rastay(p):
-    return False
+    return abs(p["off"]) < rastar_adh() + 4
+
+
+def pothchari_shuru():
+    global pothchari, pothchari_level, jonota
+    pothchari_level = level
+    jonota = []
+    pothchari = [pothchari_notun(False) for i in range(3 + level)]
 
 
 def samne_pothchari(x, y, chora, age):
+    # (x, y) theke samne age-r moddhe kono pothchari rastay chora-r bhitore ache?
+    for p in pothchari:
+        if p["pora"] <= 0 and pothchari_rastay(p) and 0 < p["y"] - y < age \
+                and abs(pothchari_x(p) - x) < chora:
+            return True
     return False
 
 
-def manush_aanko(*args, **kw):
-    pass
+def jonota_shuru(x, y):
+    global jonota, jonota_somoy
+    jonota_somoy = 0.0
+    if jonota:
+        return
+    for i in range(7 + level):
+        a = random.uniform(0, 2 * math.pi)
+        r = random.uniform(30, 110)
+        jonota.append({"x": x + math.cos(a) * r, "y": y + math.sin(a) * r,
+                       "goti": JONOTA_GOTI * random.uniform(0.85, 1.1),
+                       "jama": random.choice(JAMA_RONG), "pa": random.uniform(0, 6),
+                       "lathi": random.random() < 0.6})
 
 
 def pedestrian_update(dt):
-    pass
+    global jonota, jonota_somoy, lifespan, taka, kapuni_baki
+    if pothchari_level != level or not pothchari:
+        pothchari_shuru()
+    for p in pothchari:
+        if p["pora"] > 0:
+            # pore ache; kichukkhon por uthe abar hate
+            p["pora"] -= dt
+            continue
+        if p["opekkha"] > 0 and not pothchari_rastay(p):
+            p["opekkha"] -= dt
+            continue
+        # zebra-te: sabuj batti-te (gari cholche) rastay name na
+        if p["zebra"] is not None and not pothchari_rastay(p) and signal_rong(p["zebra"]) != 2:
+            continue
+        # hantar pothe amar gari-r gaye lagle dariye jay; gari theme thakle
+        # gari-r samne diye ghure (age egiye) tarpor rasta paar kore
+        px = pothchari_x(p)
+        samne_ami = -20 < gari_y - p["y"] < 40 + GARI_ADH_LOMBA and abs(gari_x - (px + p["dik"] * 20)) < GARI_ADH_CHORA + 8
+        if samne_ami:
+            if gari_goti < 15 and p["y"] < gari_y + GARI_ADH_LOMBA + 16:
+                p["y"] += 45 * dt
+                p["pa"] += dt * 7
+            continue
+        # rastay namar aage dekhe nay: druto gari kache ashle kinaray opekkha kore
+        # (kintu rastay neme gele hatte thake - tokhon chalok-ke brake/pash katte hobe)
+        if not pothchari_rastay(p) and -GARI_ADH_LOMBA - 20 < p["y"] - gari_y < 120 + gari_goti * 0.9 \
+                and gari_goti > 40:
+            continue
+        p["off"] += p["dik"] * p["goti"] * dt
+        p["pa"] += dt * 7
+        # dhakka?
+        # (rastar baire ghash-e dariye thaka manush gari dekhe sore jay, dhakka khay na)
+        if gari_goti > 25 and not ure_ache() and abs(gari_x - px) < GARI_ADH_CHORA + 3 \
+                and abs(p["off"]) < rastar_adh() + 8 \
+                and abs(p["y"] - (gari_y + 4)) < GARI_ADH_LOMBA + 6:
+            p["pora"] = 3.5
+            p["dhakka"] = True
+            dhakka_khelo(22, "Pothchari-ke dhakka dilen", 1000)
+            if obostha == "khela":
+                jonota_shuru(px, p["y"])
+                khobor_dao("Jonota khepe geche! Palan!", 2.5)
+    # rasta paar hoye gele ba pichone pore gele notun
+    adh = rastar_adh() + 30
+    pothchari[:] = [p for p in pothchari if abs(p["off"]) <= adh and p["y"] > gari_y - 450]
+    while len(pothchari) < 3 + level:
+        pothchari.append(pothchari_notun())
+
+    # jonota-r tara
+    if jonota:
+        jonota_somoy += dt
+        dhorlo = False
+        for j in jonota:
+            dx, dy = gari_x - j["x"], gari_y - j["y"]
+            d = math.hypot(dx, dy)
+            if d > 1:
+                j["x"] += dx / d * j["goti"] * dt
+                j["y"] += dy / d * j["goti"] * dt
+            j["pa"] += dt * 12
+            if d < 48:
+                dhorlo = True
+        dure = min(gari_y - j["y"] for j in jonota)
+        if dhorlo:
+            jonota = []
+            lifespan = max(0.0, lifespan - 25)
+            taka -= 200
+            kapuni_baki = 0.8
+            khobor_dao("Gonopituni! Lifespan -25, taka -200", 3.0)
+            if lifespan <= 0:
+                khela_shesh("Jonota-r hate gonopituni")
+        elif jonota_somoy > JONOTA_SOMOY or dure > 700:
+            jonota = []
+            khobor_dao("Jonota-ke pichone fele palalen!", 2.0)
+
+
+def manush_aanko(x, y, kon, pa, jama, lungi, ragi=False, lathi=False):
+    # ekjon manush: pa (dol khay), lungi/pant, jama, hat, matha + chul
+    global bostu_y
+    bostu_y = y
+    glPushMatrix()
+    glTranslatef(x, y, 0)
+    glRotatef(kon, 0, 0, 1)
+    dol = math.sin(pa) * 25
+    for s in (-1, 1):
+        glPushMatrix()
+        glTranslatef(s * 3.5, 0, 16)
+        glRotatef(dol * s, 1, 0, 0)
+        box(0, 0, -8, 3.5, 3.5, 16, (0.45, 0.30, 0.20))
+        glPopMatrix()
+    box_shuru()
+    box(0, 0, 20, 12, 7, 12, lungi)                        # lungi
+    box(0, 0, 33, 13, 7, 16, jama)                         # jama
+    box(0, 0, 44, 7, 7, 7, (0.58, 0.40, 0.26))             # matha
+    box(0, 0, 48.5, 7.5, 7.5, 2.5, (0.08, 0.08, 0.08))    # chul
+    box_shesh()
+    for s in (-1, 1):
+        glPushMatrix()
+        glTranslatef(s * 8.5, 0, 39)
+        if ragi and s == 1:
+            glRotatef(160 + math.sin(pa * 1.5) * 20, 1, 0, 0)   # hat upore tola (ghushi)
+        else:
+            glRotatef(-dol * s, 1, 0, 0)
+        box(0, 0, -7, 3, 3, 14, jama)
+        if ragi and s == 1 and lathi:
+            box(0, 0, -22, 1.6, 1.6, 34, (0.45, 0.30, 0.15))   # lathi
+        glPopMatrix()
+    glPopMatrix()
+    bostu_y = None
 
 
 def pedestrian_aanko():
-    pass
+    if obostha == "shuru":
+        return
+    for p in pothchari:
+        if not dekha_jay(p["y"], 1500, 300):
+            continue
+        x = pothchari_x(p)
+        if p["pora"] > 0:
+            # pore ache (shuye)
+            glPushMatrix()
+            glTranslatef(x, p["y"], 3)
+            glRotatef(90, 1, 0, 0)
+            glTranslatef(-x, -p["y"], 0)
+            manush_aanko(x, p["y"], 0, 0, p["jama"], p["lungi"])
+            glPopMatrix()
+            continue
+        kon = -90 if p["dik"] > 0 else 90
+        if majhe_pore(x, p["y"], 20):
+            continue
+        manush_aanko(x, p["y"], kon, p["pa"], p["jama"], p["lungi"])
+    for j in jonota:
+        if dekha_jay(j["y"], 1500, 400):
+            kon = -math.degrees(math.atan2(gari_x - j["x"], gari_y - j["y"]))
+            manush_aanko(j["x"], j["y"], kon, j["pa"], j["jama"], (0.30, 0.30, 0.32), True, j["lathi"])
+
+
+# ---- feature 6 (Mohammadpur, level 5): motorcycle chhintai ----
+# Pichon theke motorcycle-e duijon ashe, pashe ese 1.5 second thakle taka chhine palay.
+# Tar aage H (horn) dile lokjon jore jay, chhintaikari palay.
+chhintai = None              # dict(x, y, dosha, somoy) ba None
+chhintai_shesh = False       # ei level-e ekbar hoye geche kina
 
 
 def chhintai_update(dt):
-    pass
+    global chhintai, chhintai_shesh, taka, kapuni_baki
+    if level != 5:
+        return
+    if chhintai is None:
+        if not chhintai_shesh and gari_y > 900:
+            chhintai = {"x": gari_x + 60, "y": gari_y - 320, "dosha": "ashche", "somoy": 0.0}
+            khobor_dao("Pichone motorcycle! Chhintaikari hote pare - H chapun!", 2.5)
+        return
+    c = chhintai
+    if c["dosha"] == "ashche":
+        c["y"] += (gari_goti + 170) * dt
+        c["x"] += (gari_x + 38 - c["x"]) * min(1.0, 3 * dt)
+        if c["y"] >= gari_y - 8:
+            c["dosha"] = "pashe"
+    elif c["dosha"] == "pashe":
+        c["y"], c["x"] = gari_y, gari_x + 38
+        c["somoy"] += dt
+        if c["somoy"] > 1.5:
+            hari = min(taka, 250)
+            taka -= hari
+            kapuni_baki = 0.5
+            khobor_dao("Chhintai! %d taka niye palalo!" % hari, 2.5)
+            c["dosha"] = "palacche"
+    else:
+        c["y"] += 520 * dt
+        c["x"] += 30 * dt
+        if c["y"] - gari_y > 1500:
+            chhintai = None
+            chhintai_shesh = True
 
 
 def chhintai_horn():
-    pass
+    # horn_bajao() theke dake
+    if chhintai is not None and chhintai["dosha"] != "palacche" and abs(chhintai["y"] - gari_y) < 350:
+        chhintai["dosha"] = "palacche"
+        khobor_dao("Horn shune lokjon elo, chhintaikari palalo!", 2.0)
 
 
 def chhintai_aanko():
-    pass
+    if chhintai is None or not dekha_jay(chhintai["y"], 1900, 400):
+        return
+    glPushMatrix()
+    glTranslatef(chhintai["x"], chhintai["y"], 0)
+    box_shuru()
+    box(0, -14, 7, 3, 14, 14, (0.08, 0.08, 0.08))                # chaka
+    box(0, 14, 7, 3, 14, 14, (0.08, 0.08, 0.08))
+    box(0, 0, 16, 9, 32, 8, (0.10, 0.10, 0.12))                  # kalo motorcycle
+    box(0, 2, 34, 12, 8, 18, (0.20, 0.20, 0.22))                  # chalok
+    box(0, 2, 48, 10, 10, 10, (0.10, 0.10, 0.10))                 # kalo helmet
+    box(0, -8, 32, 12, 8, 18, (0.55, 0.15, 0.15))                 # pichoner jon
+    box(0, -8, 46, 9, 9, 9, (0.55, 0.36, 0.22))                   # matha
+    box(-0.5, -8, 42, 10, 1, 4, (0.85, 0.10, 0.10))               # mukh dhaka lal gamchha
+    if chhintai["dosha"] == "pashe":
+        box(-12, -8, 38, 14, 3, 3, (0.55, 0.36, 0.22))            # hat barano
+    box_shesh()
+    glPopMatrix()
 
 
 # ================================================================ [EMON]
