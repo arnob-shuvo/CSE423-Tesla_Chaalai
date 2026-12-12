@@ -31,6 +31,7 @@ TRAFFIC_MAP = {"rickshaw": (30, 70), "auto": (48, 86), "van": (34, 80), "cng": (
 # Bus, truck, pickup-er sathe dhakka dile amar rickshaw-i shesh (Game Over).
 # Baki choto gari (car, rickshaw, CNG, bike, van) dhakka khele oi gari-i bhenge pore thake.
 BORO_GARI = ("bus", "truck", "pickup")
+BORO_DHAKKA_GOTI = 170.0     # boro garir sathe eto beshi apekkhik gotite dhakka = Game Over
 traffic = []
 traffic_level = 0                           # kon level-er traffic bana ache
 
@@ -100,12 +101,17 @@ def traffic_notun(samne=True):
             "rong": random.choice(rongin), "thama": 0.0, "dhakka_baki": 0.0, "sotorko": False}
 
 
+def TRAFFIC_SHONKHA():
+    # rastay ek sathe koyta gari (khelar moto halka: gram-e 4, Purbachal-e 12)
+    return 3 + level
+
+
 def traffic_shuru():
     # level shuru-te rastay kichu gari bichiye dao
     global traffic, traffic_level
     traffic = []
     traffic_level = level
-    n = 5 + level * 2
+    n = TRAFFIC_SHONKHA()
     for i in range(n):
         t = traffic_notun()
         t["y"] = gari_y + 450 + i * (1450.0 / n) + random.uniform(-40, 40)
@@ -116,7 +122,7 @@ def traffic_update(dt):
     global gari_goti, gari_y
     if traffic_level != level or not traffic:
         traffic_shuru()
-    n = 5 + level * 2
+    n = TRAFFIC_SHONKHA()
     for t in traffic:
         if t["thama"] > 0:
             t["thama"] -= dt
@@ -223,11 +229,15 @@ def traffic_update(dt):
             if t["dhoron"] in BORO_GARI and auto_chalano:
                 # cheat chalu: boro garir dhakkao kichu kore na, shudhu pichone thele dey
                 khobor_dao("Cheat: %s-er dhakka, kichu holo na!" % nam, 1.2)
-            elif t["dhoron"] in BORO_GARI:
-                # bus / truck / pickup: amar rickshaw ulte jay (animation), tarpor Game Over
+            elif t["dhoron"] in BORO_GARI and (abs(gari_goti - t["goti"]) > BORO_DHAKKA_GOTI or lifespan <= 25):
+                # bus / truck / pickup-e jore dhakka: amar rickshaw ulte jay (animation), tarpor Game Over
                 t["thama"] = 1.2
                 truck_dhakka(nam)
                 return
+            elif t["dhoron"] in BORO_GARI:
+                # aste ghsa laglo: Lifespan 25% kome, sotorko kore (abar jore lagle shesh)
+                t["thama"] = 1.0
+                dhakka_khelo(25, "%s-er gaye ghsa! Jore lagle shesh" % nam, 300)
             elif not t.get("bhanga"):
                 # choto gari: oi gari bhenge jay, amar rickshaw-er kichu hoy na (khotipuron dite hoy)
                 ami_ulta = abs(gari_dik) > 90 or (level == 1 and gari_x > rasta_kendro(gari_y)) \
@@ -471,8 +481,8 @@ def traffic_aanko():
 # ##############################################################################################
 # FEATURE 5: Traffic Signal, Police Chase, and Dumping Yard        [Shuvo Datta]
 #   Gulshan Traffic Zone board, tarpor signal. Lal batti-te stop line-er aage thamte hobe,
-#   sabuj hole jete hobe. Lal-e line paar korle (ar shohore kichukkhon por por emnitei) lathi-hate
-#   traffic police bashi bajiye pichone douray. Shoja chalale dhore fele; dane-bame kete 12 second
+#   sabuj hole jete hobe. Lal-e line paar korle (ar Gulshan-e kichukkhon por por emnitei) lathi-hate
+#   traffic police bashi bajiye pichone douray. Shoja chalale dhore fele; dane-bame kete 10 second
 #   tike thakle chere dey. Dhorte parle rickshaw dumping yard-e niye jay (animation) -> Game Over.
 # ##############################################################################################
 
@@ -483,8 +493,8 @@ SIGNAL_SABUJ, SIGNAL_HOLUD, SIGNAL_LAL = 6.0, 1.5, 5.0
 SIGNAL_CHOKRO = SIGNAL_SABUJ + SIGNAL_HOLUD + SIGNAL_LAL
 POLICE_BESHI = 70.0          # police amar cheye eto beshi gotite douray: shoja chalale dhorbei
 POLICE_PASH_GOTI = 35.0      # police pashe (x) eto taratari sorte pare: dane-bame katle dhorte pare na
-POLICE_SOMOY = 12.0          # eto second dhorte na parle police chere dey (palano)
-POLICE_BIRATI = (30.0, 45.0) # shohore eto second por por traffic police nije thekei tara kore
+POLICE_SOMOY = 10.0          # eto second dhorte na parle police chere dey (palano)
+POLICE_BIRATI = (50.0, 70.0) # Gulshan traffic zone-e eto second por por police nije thekei tara kore
 JORIMANA = 300
 DUMP_X, DUMP_Y = 0.0, -1800.0   # dumping yard (rastar shuru-r onek pichone, khelay dekha jay na)
 DUMP_SOMOY = 4.5
@@ -513,7 +523,7 @@ def signal_shuru():
     signal_level = level
     signal_ager_y = gari_y
     police = None
-    police_ghori = random.uniform(15.0, 25.0)
+    police_ghori = random.uniform(30.0, 40.0)
     signals = []
     if level >= 2:
         sy = [800, 1600, 2400][:min(3, level)]
@@ -580,8 +590,8 @@ def signal_update(dt):
             khobor_dao("Lal batti! Thamun", 0.6)
     signal_ager_y = gari_y
 
-    # shohore (level 2+) kichukkhon por por traffic police nijei pichone lage
-    if police is None and level >= 2 and not auto_chalano and not ure_ache() and charge_obostha is None \
+    # Gulshan traffic zone-e (level 6) kichukkhon por por traffic police nijei pichone lage
+    if police is None and level == 6 and not auto_chalano and not ure_ache() and charge_obostha is None \
             and not jonota and ulta_baki <= 0 and gari_goti > 60 and gari_y < GATE_Y - 700:
         police_ghori -= dt
         if police_ghori <= 0:
@@ -604,7 +614,7 @@ def signal_update(dt):
             police["dhora"] = police.get("dhora", 0.0) + dt
         else:
             police["dhora"] = max(0.0, police.get("dhora", 0.0) - 1.5 * dt)
-        if police["dhora"] > 1.0:
+        if police["dhora"] > 1.5:
             dumping_e_pathao()
         elif police["somoy"] > POLICE_SOMOY:
             police = None
@@ -784,8 +794,8 @@ def dumping_yard_aanko():
 
 # Pothchari rasta paar hoy (shohore zebra crossing-e lal batti hole, ba jekhane sekhane).
 # Dhakka dile se pore jay, ar ragi jonota lathi niye tara kore. Dhore felle gonopituni.
-JONOTA_GOTI = 175.0          # ~29 km/h; tar beshi gotite chalale palano jay
-JONOTA_SOMOY = 15.0
+JONOTA_GOTI = 150.0          # ~25 km/h; tar beshi gotite chalale palano jay
+JONOTA_SOMOY = 10.0
 pothchari = []
 pothchari_level = 0
 jonota = []                  # tara kora manush: dict(x, y, goti, rong, dol)
@@ -845,7 +855,7 @@ def jonota_shuru(x, y):
     for i in range(7 + level):
         dik = -1 if i % 2 else 1
         jx = majh + dik * (rastar_adh() + random.uniform(30, 110))
-        jy = y + random.uniform(-80, 160)
+        jy = y - random.uniform(60, 260)         # pichon-pash theke dourie ashe
         jonota.append({"x": jx, "y": jy,
                        "goti": JONOTA_GOTI * random.uniform(0.85, 1.1),
                        "jama": random.choice(JAMA_RONG), "pa": random.uniform(0, 6),
@@ -884,11 +894,14 @@ def pedestrian_update(dt):
         if not pothchari_rastay(p) and -GARI_ADH_LOMBA - 20 < p["y"] - gari_y < 120 + gari_goti * 0.9 \
                 and gari_goti > 40:
             continue
-        p["off"] += p["dik"] * p["goti"] * dt
-        p["pa"] += dt * 7
+        druto = 1.0
+        if pothchari_rastay(p) and -GARI_ADH_LOMBA < p["y"] - gari_y < 260 and gari_goti > 40:
+            druto = 2.6                              # gari ashche dekhe dourie paar hoy
+        p["off"] += p["dik"] * p["goti"] * druto * dt
+        p["pa"] += dt * 7 * druto
         # dhakka?
         # (rastar baire ghash-e dariye thaka manush gari dekhe sore jay, dhakka khay na)
-        if abs(gari_goti) > 25 and not ure_ache() and rasta_uchu(gari_y, gari_x) < 5 \
+        if abs(gari_goti) > 70 and not ure_ache() and rasta_uchu(gari_y, gari_x) < 5 \
                 and abs(gari_x - px) < GARI_ADH_CHORA + 3 \
                 and abs(p["off"]) < rastar_adh() + 8 \
                 and abs(p["y"] - (gari_y + 4)) < GARI_ADH_LOMBA + 6:
@@ -908,7 +921,7 @@ def pedestrian_update(dt):
     # rasta paar hoye gele ba pichone pore gele notun
     adh = rastar_adh() + 30
     pothchari[:] = [p for p in pothchari if abs(p["off"]) <= adh and p["y"] > gari_y - 450]
-    while len(pothchari) < 3 + level:
+    while len(pothchari) < 2 + level // 2:
         pothchari.append(pothchari_notun())
 
     # jonota-r tara
@@ -922,7 +935,7 @@ def pedestrian_update(dt):
                 j["x"] += dx / d * j["goti"] * dt
                 j["y"] += dy / d * j["goti"] * dt
             j["pa"] += dt * 12
-            if d < 48 and jonota_somoy > 1.0:      # prothom 1 second palanor shujog
+            if d < 40 and jonota_somoy > 2.0:      # prothom 2 second palanor shujog
                 dhorlo = True
         dure = min(gari_y - j["y"] for j in jonota)
         if dhorlo:
@@ -930,7 +943,7 @@ def pedestrian_update(dt):
             lifespan = 0.0
             kapuni_baki = 1.0
             khela_shesh("Jonota-r hate gonopituni")
-        elif jonota_somoy > JONOTA_SOMOY or dure > 700:
+        elif jonota_somoy > JONOTA_SOMOY or dure > 500:
             jonota = []
             khobor_dao("Jonota-ke pichone fele palalen!", 2.0)
 
