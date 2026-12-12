@@ -482,8 +482,10 @@ def traffic_aanko():
 # FEATURE 5: Traffic Signal, Police Chase, and Dumping Yard        [Shuvo Datta]
 #   Gulshan Traffic Zone board, tarpor signal. Lal batti-te stop line-er aage thamte hobe,
 #   sabuj hole jete hobe. Lal-e line paar korle (ar Gulshan-e kichukkhon por por emnitei) lathi-hate
-#   traffic police bashi bajiye pichone douray. Shoja chalale dhore fele; dane-bame kete 10 second
-#   tike thakle chere dey. Dhorte parle rickshaw dumping yard-e niye jay (animation) -> Game Over.
+#   traffic police bashi bajiye pichone douray. Dane-bame kete 10 second tike thakle chere dey.
+#   Dhore felle (Baper Rasta-r moto) rickshaw-er gaye jhule thake: A-D chepe dane-bame jhakale
+#   hat fosko pore jay; 5 second-e na parle battery-r tar kete dey (charge shesh, pedal mere
+#   cholte hoy). Tar kata obosthay abar dhorle dumping yard-e niye jay -> Game Over.
 # ##############################################################################################
 
 # Shohorer level-e (2+) rastay signal. Lal batti-te stop line paar korle police tara kore.
@@ -570,8 +572,64 @@ def dumping_update(dt):
         khela_shesh("Police rickshaw dumping yard-e niye gelo")
 
 
+POLICE_ULTANO_SOMOY = 5.0    # dhorar por eto second-e ultiye fele (jodi na jhakan)
+POLICE_TAR_JORIMANA = 200    # tar kete dile cha-pani (taka)
+police_pora = None           # hat fosko pore jaoa police: (x, y, koto second) ba None
+
+
+def police_dhora_update(dt):
+    # police rickshaw-er gaye dhore ultate chaiche. Dane-bame ghurale (A-D) jhakuni-te
+    # "chhuta" bare; age 100 hole police pore jay, na hole "ultano" 100 hole dumping yard.
+    global police, police_pora, police_ghori, gari_goti, kapuni_baki, battery, taka
+    p = police
+    ghura = abs((gari_dik - p["dik_ager"] + 180) % 360 - 180)
+    p["dik_ager"] = gari_dik
+    p["chhuta"] += ghura * 0.3 + max(0.0, abs(gari_goti) - 60) * 0.04 * dt
+    p["ultano"] += 100.0 / POLICE_ULTANO_SOMOY * dt
+    gari_goti = max(-60.0, min(gari_goti, 120.0))          # police jhule ache: gari dhire chole
+    p["x"] = gari_x - 26
+    p["y"] = gari_y - 6
+    if ghura > 1.5:
+        kapuni_baki = max(kapuni_baki, 0.08)
+    if p["chhuta"] >= 100:
+        police_pora = (p["x"] - 20, p["y"], 4.0)
+        police = None
+        police_ghori = max(police_ghori, 40.0)
+        kapuni_baki = 0.3
+        khobor_dao("Jhakunite police-er hat fosko gelo! Rastay pore geche - palan!", 2.5)
+    elif p["ultano"] >= 100 and not auto_chalano:
+        if battery > 0:
+            # Baper Rasta-r moto: prothom bar police battery-r tar kete dey + cha-pani (jorimana);
+            # charge shesh, pedal mere dhire dhire charge point porjonto jete hobe
+            battery = 0.0
+            taka -= POLICE_TAR_JORIMANA
+            police_pora = None
+            police = None
+            police_ghori = max(police_ghori, 45.0)
+            kapuni_baki = 0.4
+            khobor_dao("Mama tar kete dilo! Charge shesh, %d taka cha-pani. Pedal mere charge point-e jan" % POLICE_TAR_JORIMANA, 3.5)
+        else:
+            dumping_e_pathao()           # tar kata obosthay abar dhorle: dumping yard (Game Over)
+
+
+def police_jhakuni(dik):
+    # police/jonota dhore thakle dane <-> bame dik bodlale (A-D-A-D) protibar jhakuni: chhuta bare
+    for d in (police if (police is not None and police.get("dhoreche")) else None, jonota_dhora):
+        if d is not None and d.get("shesh_dik") != dik:
+            d["shesh_dik"] = dik
+            d["chhuta"] += 14.0
+
+
+def police_dol():
+    # police/jonota dhorle rickshaw ek pashe hele pore, dulte thake (rickshaw_aanko theke)
+    d = police if (police is not None and police.get("dhoreche")) else jonota_dhora
+    if d is None:
+        return 0.0
+    return -d["ultano"] * 0.22 + math.sin(time.time() * 9) * 3.0
+
+
 def signal_update(dt):
-    global signal_ager_y, police, dump_fera_y, police_ghori
+    global signal_ager_y, police, dump_fera_y, police_ghori, police_pora, kapuni_baki
     if signal_level != level:
         signal_shuru()
     for s in signals:
@@ -589,6 +647,8 @@ def signal_update(dt):
         elif 0 < s[0] - gari_y < 260 and signal_rong(s) == 2 and gari_goti > 60 and not ure_ache():
             khobor_dao("Lal batti! Thamun", 0.6)
     signal_ager_y = gari_y
+    if police_pora is not None:
+        police_pora = None if police_pora[2] <= dt else (police_pora[0], police_pora[1], police_pora[2] - dt)
 
     # Gulshan traffic zone-e (level 6) kichukkhon por por traffic police nijei pichone lage
     if police is None and level == 6 and not auto_chalano and not ure_ache() and charge_obostha is None \
@@ -599,7 +659,9 @@ def signal_update(dt):
             police = {"x": gari_x, "y": gari_y - 320, "somoy": 0.0}
             khobor_dao("Phuuurrrr! Traffic police tara korche! Dane-bame kete palan!", 2.5)
 
-    if police is not None:
+    if police is not None and police.get("dhoreche"):
+        police_dhora_update(dt)
+    elif police is not None:
         # police shoja pichone dourie amar cheye beshi gotite ase, kintu pashe (x) dhire sore.
         # Shoja chalale dhore fele; dane-bame kete gele dhorte pare na, somoy shesh hole chere dey.
         police["somoy"] += dt
@@ -615,7 +677,13 @@ def signal_update(dt):
         else:
             police["dhora"] = max(0.0, police.get("dhora", 0.0) - 1.5 * dt)
         if police["dhora"] > 1.5:
-            dumping_e_pathao()
+            # Baper Rasta-r moto: police rickshaw dhore ultate chay; dane-bame jhakale chere dey
+            police["dhoreche"] = True
+            police["ultano"] = 0.0
+            police["chhuta"] = 0.0
+            police["dik_ager"] = gari_dik
+            kapuni_baki = 0.3
+            khobor_dao("Police rickshaw dhoreche, ultate chaiche!", 1.0)
         elif police["somoy"] > POLICE_SOMOY:
             police = None
             khobor_dao("Dane-bame kete police-ke fanki dilen!", 2.0)
@@ -660,6 +728,15 @@ def signal_aanko():
             traffic_police_aanko(-DIVIDER - 40, y + 25, 180, False, signal_rong(s) == 2)
     if police is not None:
         police_aanko()
+    if police_pora is not None and dekha_jay(police_pora[1], 1500, 500):
+        # hat fosko pore jaoa police rastay shuye ache
+        px, py = police_pora[0], police_pora[1]
+        mat_dhoro()
+        sorao(px, py, 4)
+        ghorao(90, 0, 1, 0)
+        sorao(-px, -py, 0)
+        traffic_police_aanko(px, py, 0, False)
+        mat_chharo()
 
 
 def traffic_police_aanko(x, y, kon, dourache, thamao_hat=False):
@@ -722,7 +799,10 @@ def police_aanko():
         return
     bostu_y = y
     gol_chhaya_ekta(x, y)
-    traffic_police_aanko(x, y, 0, True)
+    if police.get("dhoreche"):
+        traffic_police_aanko(x, y, -90, False, True)       # rickshaw-er gaye hat diye dhore ache
+    else:
+        traffic_police_aanko(x, y, 0, True)
     # pickup ektu pichone
     mat_dhoro()
     sorao(x + 50, y - 160, 0)
@@ -795,6 +875,7 @@ def dumping_yard_aanko():
 # Pothchari rasta paar hoy (shohore zebra crossing-e lal batti hole, ba jekhane sekhane).
 # Dhakka dile se pore jay, ar ragi jonota lathi niye tara kore. Dhore felle gonopituni.
 JONOTA_GOTI = 150.0          # ~25 km/h; tar beshi gotite chalale palano jay
+jonota_dhora = None          # jonota rickshaw dhore ultate chaiche: dict(ultano, chhuta, shesh_dik, dik_ager)
 JONOTA_SOMOY = 10.0
 pothchari = []
 pothchari_level = 0
@@ -830,9 +911,10 @@ def pothchari_rastay(p):
 
 
 def pothchari_shuru():
-    global pothchari, pothchari_level, jonota
+    global pothchari, pothchari_level, jonota, jonota_dhora
     pothchari_level = level
     jonota = []
+    jonota_dhora = None
     pothchari = [pothchari_notun(False) for i in range(3 + level)]
 
 
@@ -863,7 +945,7 @@ def jonota_shuru(x, y):
 
 
 def pedestrian_update(dt):
-    global jonota, jonota_somoy, lifespan, taka, kapuni_baki, khoti
+    global jonota, jonota_somoy, lifespan, taka, kapuni_baki, khoti, jonota_dhora, gari_goti
     if pothchari_level != level or not pothchari:
         pothchari_shuru()
     for p in pothchari:
@@ -938,12 +1020,35 @@ def pedestrian_update(dt):
             if d < 40 and jonota_somoy > 2.0:      # prothom 2 second palanor shujog
                 dhorlo = True
         dure = min(gari_y - j["y"] for j in jonota)
-        if dhorlo:
-            # spec: jonota ghire dhorle Game Over (porda kape)
-            lifespan = 0.0
-            kapuni_baki = 1.0
-            khela_shesh("Jonota-r hate gonopituni")
-        elif jonota_somoy > JONOTA_SOMOY or dure > 500:
+        if dhorlo and jonota_dhora is None:
+            # Baper Rasta-r moto: jonota gari-r gaye jhule ultate chay; A-D chepe jhakale chhitke pore
+            jonota_dhora = {"ultano": 0.0, "chhuta": 0.0, "dik_ager": gari_dik}
+            kapuni_baki = 0.4
+            khobor_dao("Jonota dhore felche, ultate chaiche!", 1.0)
+        if jonota_dhora is not None:
+            jd = jonota_dhora
+            ghura = abs((gari_dik - jd["dik_ager"] + 180) % 360 - 180)
+            jd["dik_ager"] = gari_dik
+            jd["chhuta"] += ghura * 0.3 + max(0.0, abs(gari_goti) - 60) * 0.04 * dt
+            jd["ultano"] += 100.0 / 5.0 * dt
+            gari_goti = max(-60.0, min(gari_goti, 110.0))
+            for j in jonota[:3]:                      # samner 3 jon gari-te jhule ache
+                j["x"] += (gari_x + (j["x"] - gari_x) * 0.3 - j["x"]) * min(1.0, 6 * dt)
+            if jd["chhuta"] >= 100:
+                for j in jonota:
+                    j["x"] += (j["x"] - gari_x) * 1.5     # jhakunite chhitke pore
+                    j["y"] -= 120
+                jonota = []
+                jonota_dhora = None
+                kapuni_baki = 0.3
+                khobor_dao("Jhakunite jonota chhitke porlo! Palan!", 2.0)
+            elif jd["ultano"] >= 100:
+                # spec: jonota ghire dhore ultiye dile Game Over (porda kape)
+                jonota_dhora = None
+                lifespan = 0.0
+                kapuni_baki = 1.0
+                khela_shesh("Jonota-r hate gonopituni")
+        elif jonota_dhora is None and (jonota_somoy > JONOTA_SOMOY or dure > 500):
             jonota = []
             khobor_dao("Jonota-ke pichone fele palalen!", 2.0)
 
