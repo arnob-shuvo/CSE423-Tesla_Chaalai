@@ -101,6 +101,20 @@ def traffic_notun(samne=True):
             "rong": random.choice(rongin), "thama": 0.0, "dhakka_baki": 0.0, "sotorko": False}
 
 
+def traffic_jayga_ache(t, notun_lane):
+    # t gari notun_lane-e sorle onno kono garir gaye lagbe na to?
+    chora, lomba = TRAFFIC_MAP[t["dhoron"]]
+    for o in traffic:
+        if o is t:
+            continue
+        oc, ol = TRAFFIC_MAP[o["dhoron"]]
+        if abs(o["y"] - t["y"]) < (lomba + ol) / 2 + 8:
+            fak = (chora + oc) / 2 + 3
+            if abs(o["lane"] - notun_lane) < fak and abs(o["lane"] - notun_lane) < abs(o["lane"] - t["lane"]) + 0.01:
+                return False
+    return True
+
+
 def TRAFFIC_SHONKHA():
     # rastay ek sathe koyta gari (khelar moto halka: gram-e 4, Purbachal-e 12)
     return 3 + level
@@ -132,8 +146,8 @@ def traffic_update(dt):
             if goti > 0:
                 for o in traffic:
                     # (ulta dike asha gari samne porle o thame: goti 0)
-                    if o is not t and abs(o["lane"] - t["lane"]) < 30 \
-                            and 0 < o["y"] - t["y"] < 160:
+                    if o is not t and abs(o["lane"] - t["lane"]) < (TRAFFIC_MAP[t["dhoron"]][0] + TRAFFIC_MAP[o["dhoron"]][0]) / 2 + 4 \
+                            and 0 < o["y"] - t["y"] < (TRAFFIC_MAP[t["dhoron"]][1] + TRAFFIC_MAP[o["dhoron"]][1]) / 2 + 70:
                         goti = min(goti, max(0.0, o.get("ekhon", o["goti"])))
                 chora, lomba = TRAFFIC_MAP[t["dhoron"]]
                 # lal/holud batti-te stop line-er aage thame (feature 5)
@@ -200,11 +214,17 @@ def traffic_update(dt):
             dy_ami = t["y"] - gari_y
             if t["atke"] > (3.0 if t["goti"] < 0 else 10.0) and (dy_ami > 320 or dy_ami < -220):
                 t["bad"] = True
-            # lane bodlale dhire dhire sore (lafiye na)
-            if t["lane"] < t["lokkho"]:
-                t["lane"] = min(t["lokkho"], t["lane"] + 80 * dt)
-            elif t["lane"] > t["lokkho"]:
-                t["lane"] = max(t["lokkho"], t["lane"] - 80 * dt)
+            # lane bodlale ghure ghure dhire sore (cholte cholte; theme thakle prai sore na),
+            # ar pasher lane-e onno gari thakle sore na (ekta arekta-r bhitore dhuke jay na)
+            pash_v = 0.0
+            if abs(t["lane"] - t["lokkho"]) > 0.5:
+                gati = min(80.0, 12.0 + abs(goti) * 0.35)
+                dik_l = 1.0 if t["lokkho"] > t["lane"] else -1.0
+                notun = t["lane"] + dik_l * min(gati * dt, abs(t["lokkho"] - t["lane"]))
+                if traffic_jayga_ache(t, notun):
+                    pash_v = (notun - t["lane"]) / dt if dt > 0 else 0.0
+                    t["lane"] = notun
+            t["pash_v"] = t.get("pash_v", 0.0) + (pash_v - t.get("pash_v", 0.0)) * min(1.0, 8 * dt)
         t["dhakka_baki"] = max(0.0, t["dhakka_baki"] - dt)
 
         # ulta dike rickshaw amar lane-e ashle sotorko kore dao (ekbar)
@@ -249,6 +269,14 @@ def traffic_update(dt):
                 gari_y = min(gari_y - 14, t["y"] - lomba / 2 - GARI_ADH_LOMBA - 2)
             else:
                 gari_y = max(gari_y + 14, t["y"] + lomba / 2 + GARI_ADH_LOMBA + 2)
+        elif not ure_ache() and pasher_durotto(t) < GARI_ADH_CHORA + chora / 2 - 4 \
+                and abs(t["y"] - (gari_y + 4)) < GARI_ADH_LOMBA + lomba / 2 - 6:
+            # dhakka-r porer 2 second-eo gari-r bhitore dhuka jay na: shudhu thele baire rakhi
+            if t["y"] > gari_y:
+                gari_y = t["y"] - lomba / 2 - GARI_ADH_LOMBA - 2
+                gari_goti = min(gari_goti, max(0.0, t.get("ekhon", t["goti"])))
+            else:
+                gari_y = t["y"] + lomba / 2 + GARI_ADH_LOMBA + 2
 
     # dure chole gele bad, notun banao (samne ba pichone)
     traffic[:] = [t for t in traffic if gari_y - 480 < t["y"] < gari_y + 2100 and t["y"] < GATE_Y + 100
@@ -336,6 +364,11 @@ def traffic_ek_aanko(t):
         kon = 0.0
     if t["goti"] < 0:
         kon += 180
+    # lane bodlanor somoy gari nak ghuriye sore (sojasuji pashe "slide" kore na)
+    pv = t.get("pash_v", 0.0)
+    if abs(pv) > 1:
+        bak = math.degrees(math.atan2(pv, max(abs(t.get("ekhon", t["goti"])), 40.0)))
+        kon -= max(-30.0, min(30.0, bak)) * (1 if t["goti"] >= 0 else -1)
     rong = t["rong"]
     bostu_y = y            # dhuli()-te asol y lagbe (local y na)
     mat_dhoro()
@@ -528,7 +561,7 @@ def signal_shuru():
     police_ghori = random.uniform(30.0, 40.0)
     signals = []
     if level >= 2:
-        sy = [800, 1600, 2400][:min(3, level)]
+        sy = [800, 1600, 2400, 3300][:min(4, level)]
         if level == 7:
             sy = [800]                       # flyover-er upore signal nei
         if level == 3:
@@ -1099,13 +1132,7 @@ def chhintai_update(dt):
         return
     c = chhintai
     c["somoy"] += dt
-    if c["dosha"] == "ashche" and auto_chalano and c["y"] > gari_y - 200:
-        # cheat chalu: Fota Jahangir bhoye kichu na niye paliye jay
-        c["dosha"] = "palache"
-        c["somoy"] = 0.0
-        c["goti"] = abs(gari_goti) + 60
-        khobor_dao("Cheat dekhe Fota Jahangir bhoye palalo! Taka bachlo.", 2.5)
-    elif c["dosha"] == "ashche":
+    if c["dosha"] == "ashche":
         # pichon theke druto ese pashe
         c["goti"] = max(abs(gari_goti) + 150, 280.0)
         c["y"] += c["goti"] * dt
@@ -1125,14 +1152,19 @@ def chhintai_update(dt):
             c["somoy"] = 0.0
             khobor_dao("Apnar cheharay ekta chor chor bhab ache!", 2.0)
     elif c["dosha"] == "ghushi":
+        # 1) samne dariye taka chay  2) shongi neme duita ghushi  3) pocket theke taka niye nay
         gari_goti = 0.0
-        for (k, t) in enumerate((0.6, 1.2)):
+        if c["ghushi"] == 0 and c["somoy"] >= 0.1 and not c.get("chaise"):
+            c["chaise"] = True
+            khobor_dao("Fota Jahangir: \"Ja ache bair kor! Chupchap bair kor!\"", 2.0)
+        for (k, t) in enumerate((1.4, 2.0)):
             if c["ghushi"] == k and c["somoy"] >= t:
                 c["ghushi"] += 1
                 kapuni_baki = 0.3
                 khobor_dao("DHISHUM!", 0.6)
-        if c["somoy"] > 1.7:
+        if c["somoy"] > 2.6 and "loot_somoy" not in c:
             hari = max(0, taka // 2)
+            c["loot_somoy"] = c["somoy"]
             if hari > 0:
                 taka -= hari
                 c["loot"] = hari
@@ -1140,6 +1172,7 @@ def chhintai_update(dt):
                 khobor_dao("Ordhek raikha gelam, mama. Amrao manush. (-%d taka)  Bike-e dhakka dile ferot!" % hari, 3.0)
             else:
                 khobor_dao("Dhur mia! Khali pocket-e auto chalan ken?", 2.5)
+        if c["somoy"] > 3.6:
             c["dosha"] = "palache"
             c["somoy"] = 0.0
             c["goti"] = 0.0
@@ -1209,6 +1242,29 @@ def chhintai_aanko():
         # shongi neme rickshaw-er bam pashe dariye ghushi dey
         manush_aanko(gari_x - 40, gari_y + 6, -90, time.time() * 6, (0.85, 0.85, 0.80),
                      (0.20, 0.45, 0.30), True, False)
+        global bostu_y
+        bostu_y = c["y"]
+        # Fota-r mather upore kotha (sada board, kalo lekha) - taka chaiche
+        if c["somoy"] < 2.6:
+            box_shuru()
+            box(c["x"], c["y"] - 2, 100, 112, 1.5, 20, (0.97, 0.97, 0.95))
+            box_shesh()
+            aanka_shuru(GL_QUADS)
+            lekha_3d("TAKA BAIR KOR!", c["x"], c["y"] - 3, 94, 1.2, (0.75, 0.05, 0.05))
+            aanka_shesh()
+        # pocket theke noter tara rickshaw theke Fota-r hate ure jay (sobuj 500 taka-r note)
+        if "loot_somoy" in c and c.get("loot", 0) > 0:
+            f = min(1.0, (c["somoy"] - c["loot_somoy"]) / 0.9)
+            if f < 1.0:
+                box_shuru()
+                for i in range(6):
+                    g = max(0.0, min(1.0, f * 1.4 - i * 0.08))
+                    nx = gari_x + (c["x"] - gari_x) * g + math.sin(i * 2.1) * 10
+                    ny = gari_y + (c["y"] - gari_y) * g
+                    nz = 60 + math.sin(math.pi * g) * 45 + i * 3
+                    box(nx, ny, nz, 12, 6, 1.2, (0.35, 0.70, 0.35))
+                box_shesh()
+        bostu_y = None
     elif c["dosha"] == "pora":
         for (dx, j) in ((-30, (0.10, 0.10, 0.12)), (28, (0.85, 0.85, 0.80))):
             mat_dhoro()
@@ -1251,7 +1307,7 @@ def jatri_pad_x(y):
 
 def jatri_jayga_khali(y):
     # ei y-te pad rakha jay? (charge point, signal, bondho jayga, thela, flyover theke dure)
-    if y > GATE_Y - 150:
+    if y > GATE_Y - 420:
         return False
     for sy in station_gulo():
         if abs(y - sy) < 170:
@@ -1310,9 +1366,9 @@ def jatri_update(dt):
             jatri_thama += dt
             if jatri_thama > 0.5:
                 d = JATRI_DHORON[jatri_pad["dhoron"]]
-                drop = jatri_y_khojo(jatri_pad["y"] + 650, min(GATE_Y - 160, jatri_pad["y"] + 950))
+                drop = jatri_y_khojo(jatri_pad["y"] + 650, min(GATE_Y - 420, jatri_pad["y"] + 950))
                 if drop is None:
-                    drop = min(GATE_Y - 160, jatri_pad["y"] + 700)
+                    drop = min(GATE_Y - 420, jatri_pad["y"] + 700)
                 somoy = (drop - gari_y) / 200.0 * d[2] + 5
                 jatri = {"dhoron": jatri_pad["dhoron"], "bhara": random.randint(d[1][0], d[1][1]),
                          "somoy": somoy, "drop_y": drop, "dhakka": 0}
