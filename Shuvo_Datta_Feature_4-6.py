@@ -15,8 +15,8 @@
 # ##############################################################################################
 # FEATURE 4: Moving Traffic and Wrong-Way Rickshaws                [Shuvo Datta]
 #   Car, bus, truck, pickup, motorcycle, CNG nijer lane-e thik dike chole; chaka ghore; samner gari
-#   thamle brake kore. Mirpur-e bam dik theke ulta dike battery rickshaw ase, Badda flyover-er
-#   ramp diye-o ulta rickshaw name. Gramer rastay (divider nei) dui dikei gari chole.
+#   thamle brake kore. Mirpur-e bam dik theke ulta dike battery rickshaw ase.
+#   Bus/truck/pickup-e dhakka = Game Over; choto gari-te dhakka = oi gari bhange. Gramer rastay (divider nei) dui dikei gari chole.
 #   Protita gari: dict(dhoron, lane, lokkho, y, goti, rong, thama, dhakka_baki, sotorko);
 #   goti > 0 = amar dike (+Y), goti < 0 = ulta dike (amar dike ashche).
 # ##############################################################################################
@@ -31,7 +31,6 @@ TRAFFIC_MAP = {"rickshaw": (30, 70), "auto": (48, 86), "van": (34, 80), "cng": (
 # Bus, truck, pickup-er sathe dhakka dile amar rickshaw-i shesh (Game Over).
 # Baki choto gari (car, rickshaw, CNG, bike, van) dhakka khele oi gari-i bhenge pore thake.
 BORO_GARI = ("bus", "truck", "pickup")
-BORO_DHAKKA_GOTI = 170.0     # boro garir sathe eto beshi apekkhik gotite dhakka = Game Over
 traffic = []
 traffic_level = 0                           # kon level-er traffic bana ache
 
@@ -104,10 +103,6 @@ def traffic_notun(samne=True):
 def traffic_jayga_ache(t, notun_lane):
     # t gari notun_lane-e sorle onno kono garir gaye lagbe na to?
     chora, lomba = TRAFFIC_MAP[t["dhoron"]]
-    if level == 7 and FLY_SHURU - 40 < t["y"] < FLY_SHESH + 40:
-        # flyover-er upor/niche-r moddhe lane bodlano jay na (deyal / pillar)
-        if (FLY_BAM - 30 <= t["lane"] <= FLY_DAN) != (FLY_BAM - 30 <= notun_lane <= FLY_DAN):
-            return False
     for o in traffic:
         if o is t:
             continue
@@ -153,6 +148,9 @@ def traffic_update(dt):
                     if o is not t and abs(o["lane"] - t["lane"]) < (TRAFFIC_MAP[t["dhoron"]][0] + TRAFFIC_MAP[o["dhoron"]][0]) / 2 + 4 \
                             and 0 < o["y"] - t["y"] < (TRAFFIC_MAP[t["dhoron"]][1] + TRAFFIC_MAP[o["dhoron"]][1]) / 2 + 70:
                         goti = min(goti, max(0.0, o.get("ekhon", o["goti"])))
+                        if o.get("bhanga") and abs(t["lokkho"] - t["lane"]) < 1 and level >= 2:
+                            # samne bhanga gari pore ache: pasher lane diye ghure jay
+                            t["lokkho"] = traffic_onno_lane(t["lokkho"])
                 chora, lomba = TRAFFIC_MAP[t["dhoron"]]
                 # lal/holud batti-te stop line-er aage thame (feature 5)
                 if samner_signal(t["y"] + lomba / 2, 70) is not None:
@@ -253,15 +251,11 @@ def traffic_update(dt):
             if t["dhoron"] in BORO_GARI and auto_chalano:
                 # cheat chalu: boro garir dhakkao kichu kore na, shudhu pichone thele dey
                 khobor_dao("Cheat: %s-er dhakka, kichu holo na!" % nam, 1.2)
-            elif t["dhoron"] in BORO_GARI and (abs(gari_goti - t["goti"]) > BORO_DHAKKA_GOTI or lifespan <= 25):
-                # bus / truck / pickup-e jore dhakka: amar rickshaw ulte jay (animation), tarpor Game Over
+            elif t["dhoron"] in BORO_GARI:
+                # bus / truck / pickup-er sathe dhakka: amar rickshaw dhongsho (ulte jay), Game Over
                 t["thama"] = 1.2
                 truck_dhakka(nam)
                 return
-            elif t["dhoron"] in BORO_GARI:
-                # aste ghsa laglo: Lifespan 25% kome, sotorko kore (abar jore lagle shesh)
-                t["thama"] = 1.0
-                dhakka_khelo(25, "%s-er gaye ghsa! Jore lagle shesh" % nam, 300)
             elif not t.get("bhanga"):
                 # choto gari: oi gari bhenge jay, amar rickshaw-er kichu hoy na (khotipuron dite hoy)
                 ami_ulta = abs(gari_dik) > 90 or (level == 1 and gari_x > rasta_kendro(gari_y)) \
@@ -322,7 +316,7 @@ def bhanga_aanko(t, x, y):
     global bostu_y
     bostu_y = y
     mat_dhoro()
-    sorao(x, y, rasta_uchu(y, x))
+    sorao(x, y, 0)
     box_shuru()
     random.seed(int(abs(y)) % 9973)
     for i in range(5):
@@ -383,10 +377,7 @@ def traffic_ek_aanko(t):
     rong = t["rong"]
     bostu_y = y            # dhuli()-te asol y lagbe (local y na)
     mat_dhoro()
-    sorao(x, y, rasta_uchu(y, x))
-    if level == 7 and x < 0 and (FLY_SHURU < y < FLY_UPOR or FLY_NAMA < y < FLY_SHESH):
-        dhal = math.degrees(math.atan2(rasta_uchu(y + 10, x) - rasta_uchu(y - 10, x), 20))
-        ghorao(dhal, 1, 0, 0)                    # ramp-e gari dhaler sathe hele thake
+    sorao(x, y, 0)
     ghorao(kon, 0, 0, 1)
     if t.get("bhanga"):
         ghorao(t["bh_kon"], 0, 0, 1)
@@ -569,7 +560,7 @@ def signal_shuru():
     if level >= 2:
         sy = [800, 1600, 2400, 3300][:min(4, level)]
         if level == 7:
-            sy = [800]                       # flyover-er upore signal nei
+            sy = [800]                       # U-loop-er kache signal nei
         if level == 3:
             sy = [1600, 2400]                # Uttara-y 800-te oborodh-er thelagari
         for y in sy:
@@ -587,13 +578,34 @@ def samner_signal(y, dur=150):
 POLICE_ULTANO_SOMOY = 5.0    # dhorar por eto second-e ultiye fele (jodi na jhakan)
 POLICE_TAR_JORIMANA = 200    # tar kete dile cha-pani (taka)
 police_pora = None           # hat fosko pore jaoa police: (x, y, koto second) ba None
+POLICE_KATA_SOMOY = 2.2      # tar katar animation koto second
+police_ferot = None          # tar kete police hete fire jacche: [x, y, koto second baki] ba None
+tar_chhera = False           # battery-r tar kata (charge na dewa porjonto jhule thake)
 
 
 def police_dhora_update(dt):
     # police rickshaw-er gaye dhore ultate chaiche. Dane-bame ghurale (A-D) jhakuni-te
     # "chhuta" bare; age 100 hole police pore jay, na hole "ultano" 100 hole tar kete dey.
-    global police, police_pora, police_ghori, gari_goti, kapuni_baki, battery, taka
+    global police, police_pora, police_ghori, gari_goti, kapuni_baki, battery, taka, police_ferot, tar_chhera
     p = police
+    if p.get("katche") is not None:
+        # police rickshaw-er pichone bose battery-r tar katche: rickshaw thema, sparks
+        p["katche"] += dt
+        gari_goti = 0.0
+        p["x"] = gari_x - 30
+        p["y"] = gari_y - 30
+        if int(p["katche"] * 5) % 2 == 0:
+            kapuni_baki = max(kapuni_baki, 0.05)
+        if p["katche"] >= POLICE_KATA_SOMOY:
+            battery = 0.0
+            tar_chhera = True
+            taka -= POLICE_TAR_JORIMANA
+            police_ferot = [p["x"], p["y"], 3.0]
+            police = None
+            police_ghori = max(police_ghori, 45.0)
+            kapuni_baki = 0.4
+            khobor_dao("Mama tar kete dilo! Charge shesh, %d taka cha-pani. Pedal mere charge point-e jan" % POLICE_TAR_JORIMANA, 3.5)
+        return
     ghura = abs((gari_dik - p["dik_ager"] + 180) % 360 - 180)
     p["dik_ager"] = gari_dik
     p["chhuta"] += ghura * 0.3 + max(0.0, abs(gari_goti) - 60) * 0.04 * dt
@@ -610,15 +622,11 @@ def police_dhora_update(dt):
         kapuni_baki = 0.3
         khobor_dao("Jhakunite police-er hat fosko gelo! Rastay pore geche - palan!", 2.5)
     elif p["ultano"] >= 100 and not auto_chalano:
-        # Baper Rasta-r moto: police battery-r tar kete dey + cha-pani (jorimana);
+        # Baper Rasta-r moto: police neme battery-r tar kete dey + cha-pani (jorimana);
         # charge shesh, pedal mere dhire dhire charge point porjonto jete hobe
-        battery = 0.0
-        taka -= POLICE_TAR_JORIMANA
+        p["katche"] = 0.0
         police_pora = None
-        police = None
-        police_ghori = max(police_ghori, 45.0)
-        kapuni_baki = 0.4
-        khobor_dao("Mama tar kete dilo! Charge shesh, %d taka cha-pani. Pedal mere charge point-e jan" % POLICE_TAR_JORIMANA, 3.5)
+        khobor_dao("Police: \"Lal batti bhangso? Tar kati!\"", 2.2)
 
 
 def police_jhakuni(dik):
@@ -638,7 +646,7 @@ def police_dol():
 
 
 def signal_update(dt):
-    global signal_ager_y, police, police_ghori, police_pora, kapuni_baki
+    global signal_ager_y, police, police_ghori, police_pora, kapuni_baki, police_ferot
     if signal_level != level:
         signal_shuru()
     for s in signals:
@@ -658,6 +666,11 @@ def signal_update(dt):
     cross_update(dt)
     if police_pora is not None:
         police_pora = None if police_pora[2] <= dt else (police_pora[0], police_pora[1], police_pora[2] - dt)
+    if police_ferot is not None:
+        police_ferot[1] -= 70 * dt                     # hete pichone signal-er dike fire jay
+        police_ferot[2] -= dt
+        if police_ferot[2] <= 0:
+            police_ferot = None
 
     # Gulshan traffic zone-e (level 6) kichukkhon por por traffic police nijei pichone lage
     if police is None and level == 6 and not auto_chalano and not ure_ache() and charge_obostha is None \
@@ -818,6 +831,10 @@ def signal_aanko():
             traffic_police_aanko(-DIVIDER - 40, y + 25, 180, False, signal_rong(s) == 2)
     if police is not None:
         police_aanko()
+    if police_ferot is not None:
+        traffic_police_aanko(police_ferot[0], police_ferot[1], 180, True)
+    if tar_chhera and battery < 20:
+        chhera_tar_rickshaw_aanko()
     if police_pora is not None and dekha_jay(police_pora[1], 1500, 500):
         # hat fosko pore jaoa police rastay shuye ache
         px, py = police_pora[0], police_pora[1]
@@ -881,6 +898,24 @@ def traffic_police_aanko(x, y, kon, dourache, thamao_hat=False):
     mat_chharo()
 
 
+def chhera_tar_rickshaw_aanko():
+    # tar kata hole rickshaw-er pichone lal-kalo tar jhule thake (charge na dewa porjonto)
+    global bostu_y
+    bostu_y = gari_y
+    mat_dhoro()
+    sorao(gari_x, gari_y, 0)
+    ghorao(gari_dik, 0, 0, 1)
+    dol = math.sin(time.time() * 7) * 3
+    box_shuru()
+    box(-5 + dol, -22, 14, 2, 2, 14, (0.85, 0.10, 0.10))
+    box(4 - dol, -22, 15, 2, 2, 12, (0.08, 0.08, 0.08))
+    box(-5 + dol, -22, 7, 3, 3, 2, (0.75, 0.70, 0.60))                # chhera mathar tama
+    box(4 - dol, -22, 9, 3, 3, 2, (0.75, 0.70, 0.60))
+    box_shesh()
+    mat_chharo()
+    bostu_y = None
+
+
 def police_aanko():
     # lal batti bhangle: ekjon traffic police douriye tara kore, pichone police pickup (batti jole)
     global bostu_y
@@ -889,7 +924,24 @@ def police_aanko():
         return
     bostu_y = y
     gol_chhaya_ekta(x, y)
-    if police.get("dhoreche"):
+    if police.get("katche") is not None:
+        # rickshaw-er pichone dariye plas diye tar katche: hat-er kache sparks, mathar upore lekha
+        traffic_police_aanko(x, y, -60, False, True)
+        t = time.time()
+        box_shuru()
+        bx, by = gari_x - 8, gari_y - 24
+        for i in range(7):
+            a = t * 23 + i * 0.9
+            r = 5 + (i * 7 + int(t * 30)) % 9
+            box(bx + math.cos(a) * r, by + math.sin(a * 1.3) * 3, 26 + abs(math.sin(a)) * r,
+                2.2, 2.2, 2.2, (1.0, 0.95, 0.35) if i % 2 else (1.0, 0.55, 0.10), True)
+        box(x + 10, y + 10, 34, 9, 3, 3, (0.85, 0.10, 0.10))              # lal hatol-er plas
+        box(gari_x, gari_y - 2, 112, 96, 1.5, 20, (0.97, 0.97, 0.95))
+        box_shesh()
+        aanka_shuru(GL_QUADS)
+        lekha_3d("TAR KATCHE!", gari_x, gari_y - 3, 106, 1.4, (0.75, 0.05, 0.05))
+        aanka_shesh()
+    elif police.get("dhoreche"):
         traffic_police_aanko(x, y, -90, False, True)       # rickshaw-er gaye hat diye dhore ache
     else:
         traffic_police_aanko(x, y, 0, True)
@@ -1015,8 +1067,7 @@ def pedestrian_update(dt):
         # hantar pothe amar gari-r gaye lagle dariye jay; gari theme thakle
         # gari-r samne diye ghure (age egiye) tarpor rasta paar kore
         px = pothchari_x(p)
-        samne_ami = -20 < gari_y - p["y"] < 40 + GARI_ADH_LOMBA and abs(gari_x - (px + p["dik"] * 20)) < GARI_ADH_CHORA + 8 \
-            and rasta_uchu(gari_y, gari_x) < 5
+        samne_ami = -20 < gari_y - p["y"] < 40 + GARI_ADH_LOMBA and abs(gari_x - (px + p["dik"] * 20)) < GARI_ADH_CHORA + 8
         if samne_ami:
             if gari_goti < 15 and p["y"] < gari_y + GARI_ADH_LOMBA + 16:
                 p["y"] += 45 * dt
@@ -1034,7 +1085,7 @@ def pedestrian_update(dt):
         p["pa"] += dt * 7 * druto
         # dhakka?
         # (rastar baire ghash-e dariye thaka manush gari dekhe sore jay, dhakka khay na)
-        if abs(gari_goti) > 70 and not ure_ache() and rasta_uchu(gari_y, gari_x) < 5 \
+        if abs(gari_goti) > 70 and not ure_ache() \
                 and abs(gari_x - px) < GARI_ADH_CHORA + 3 \
                 and abs(p["off"]) < rastar_adh() + 8 \
                 and abs(p["y"] - (gari_y + 4)) < GARI_ADH_LOMBA + 6:
@@ -1175,12 +1226,12 @@ def chhintai_update(dt):
         if c["ghushi"] == 0 and c["somoy"] >= 0.1 and not c.get("chaise"):
             c["chaise"] = True
             khobor_dao("Fota Jahangir: \"Ja ache bair kor! Chupchap bair kor!\"", 2.0)
-        for (k, t) in enumerate((1.4, 2.0)):
+        for (k, t) in enumerate((1.5, 2.3)):
             if c["ghushi"] == k and c["somoy"] >= t:
                 c["ghushi"] += 1
                 kapuni_baki = 0.3
                 khobor_dao("DHISHUM!", 0.6)
-        if c["somoy"] > 2.6 and "loot_somoy" not in c:
+        if c["somoy"] > 3.0 and "loot_somoy" not in c:
             hari = max(0, taka // 2)
             c["loot_somoy"] = c["somoy"]
             if hari > 0:
@@ -1190,7 +1241,7 @@ def chhintai_update(dt):
                 khobor_dao("Ordhek raikha gelam, mama. Amrao manush. (-%d taka)  Bike-e dhakka dile ferot!" % hari, 3.0)
             else:
                 khobor_dao("Dhur mia! Khali pocket-e auto chalan ken?", 2.5)
-        if c["somoy"] > 3.6:
+        if c["somoy"] > 5.2:
             c["dosha"] = "palache"
             c["somoy"] = 0.0
             c["goti"] = 0.0
@@ -1252,6 +1303,7 @@ def fota_bike_aanko(c):
 
 
 def chhintai_aanko():
+    global bostu_y
     if chhintai is None or not dekha_jay(chhintai["y"], 1900, 400):
         return
     c = chhintai
@@ -1260,10 +1312,9 @@ def chhintai_aanko():
         # shongi neme rickshaw-er bam pashe dariye ghushi dey
         manush_aanko(gari_x - 40, gari_y + 6, -90, time.time() * 6, (0.85, 0.85, 0.80),
                      (0.20, 0.45, 0.30), True, False)
-        global bostu_y
         bostu_y = c["y"]
         # Fota-r mather upore kotha (sada board, kalo lekha) - taka chaiche
-        if c["somoy"] < 2.6:
+        if c["somoy"] < 3.0:
             box_shuru()
             box(c["x"], c["y"] - 2, 100, 112, 1.5, 20, (0.97, 0.97, 0.95))
             box_shesh()
@@ -1272,16 +1323,45 @@ def chhintai_aanko():
             aanka_shesh()
         # pocket theke noter tara rickshaw theke Fota-r hate ure jay (sobuj 500 taka-r note)
         if "loot_somoy" in c and c.get("loot", 0) > 0:
-            f = min(1.0, (c["somoy"] - c["loot_somoy"]) / 0.9)
+            f = min(1.0, (c["somoy"] - c["loot_somoy"]) / 1.4)
+            hx, hy = gari_x - 40, gari_y + 6                      # shongi-r hat
             if f < 1.0:
+                # rider-er pocket theke ek ek kore 500 taka-r note ure shongi-r hate jay
                 box_shuru()
-                for i in range(6):
-                    g = max(0.0, min(1.0, f * 1.4 - i * 0.08))
-                    nx = gari_x + (c["x"] - gari_x) * g + math.sin(i * 2.1) * 10
-                    ny = gari_y + (c["y"] - gari_y) * g
-                    nz = 60 + math.sin(math.pi * g) * 45 + i * 3
-                    box(nx, ny, nz, 12, 6, 1.2, (0.35, 0.70, 0.35))
+                for i in range(10):
+                    g = max(0.0, min(1.0, f * 1.8 - i * 0.08))
+                    if g <= 0.0:
+                        continue
+                    nx = gari_x - 6 + (hx - gari_x + 6) * g + math.sin(i * 2.1 + f * 9) * 6
+                    ny = gari_y - 8 + (hy - gari_y + 8) * g
+                    nz = 48 + math.sin(math.pi * g) * 40 + i * 1.5
+                    box(nx, ny, nz, 18, 9, 1.5, (0.30, 0.68, 0.32))
+                    box(nx, ny - 0.8, nz + 0.8, 6, 1, 1, (0.85, 0.95, 0.80))
                 box_shesh()
+            else:
+                # shongi taka-r bundle mathar upor tule dekhay
+                box_shuru()
+                box(hx + 10, hy, 70, 3.5, 3.5, 18, (0.50, 0.34, 0.22))
+                box(hx + 10, hy, 82, 18, 10, 8, (0.30, 0.68, 0.32))
+                box_shesh()
+            # mathar upore lal board: koto taka gelo
+            box_shuru()
+            box(c["x"], c["y"] - 2, 104, 100, 1.5, 22, (0.97, 0.90, 0.30))
+            box_shesh()
+            aanka_shuru(GL_QUADS)
+            lekha_3d("-%d TAKA" % c["loot"], c["x"], c["y"] - 3, 97, 1.6, (0.75, 0.05, 0.05))
+            aanka_shesh()
+        bostu_y = None
+    elif c["dosha"] == "palache" and c.get("loot", 0) > 0 and c["y"] - gari_y < 900:
+        bostu_y = c["y"]
+        box_shuru()
+        box(c["x"] + 9, c["y"] - 14, 66, 3, 3, 14, (0.50, 0.34, 0.22))      # shongi-r tola hat
+        box(c["x"] + 9, c["y"] - 14, 76, 16, 9, 7, (0.30, 0.68, 0.32))      # taka-r bundle
+        box(c["x"], c["y"] - 2, 104, 100, 1.5, 22, (0.97, 0.90, 0.30))
+        box_shesh()
+        aanka_shuru(GL_QUADS)
+        lekha_3d("-%d TAKA" % c["loot"], c["x"], c["y"] - 3, 97, 1.6, (0.75, 0.05, 0.05))
+        aanka_shesh()
         bostu_y = None
     elif c["dosha"] == "pora":
         for (dx, j) in ((-30, (0.10, 0.10, 0.12)), (28, (0.85, 0.85, 0.80))):
@@ -1324,7 +1404,7 @@ def jatri_pad_x(y):
 
 
 def jatri_jayga_khali(y):
-    # ei y-te pad rakha jay? (charge point, signal, bondho jayga, thela, flyover theke dure)
+    # ei y-te pad rakha jay? (charge point, signal, bondho jayga, thela, U-loop theke dure)
     if y > GATE_Y - 420:
         return False
     for sy in station_gulo():
@@ -1336,7 +1416,7 @@ def jatri_jayga_khali(y):
     for (y1, y2, oa, ob, dhoron) in bondho_jayga():
         if y1 - 320 < y < y2 + 80:
             return False
-    if level == 7 and FLY_SHURU - 150 < y < FLY_SHESH + 150:
+    if level == 7 and U_SHURU - 150 < y < U_LOOP + 200:
         return False
     return True
 
