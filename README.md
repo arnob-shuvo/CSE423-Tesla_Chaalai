@@ -1,6 +1,16 @@
 # CSE423-Tesla_Chaalai
 Tesla Chaalai - 3D battery rickshaw driving game | CSE423 Computer Graphics Lab Project, Section 08, Group 9, Fall 2026 (PyOpenGL)
 
+## ✅ FINAL SUBMITTED VERSION
+**[`Final/CSE423_Sec08_Group9_Tesla_Chaalai.py`](Final/CSE423_Sec08_Group9_Tesla_Chaalai.py)** — etai amader final, buX Project Submission form-e joma deoya file. Demo/viva-te etai chalabo.
+
+- Submit kora hoyeche: 14 Dec 2026, 2:40 AM (Bangladesh), Shuvo Datta-r BRACU account theke
+- Source: Emon-er pathano `CSE423_Tesla_Chaalai_14Dec_v15.py`, shudhu nam bodlano, code hubohu ek
+- MD5: `0c6eaa2b9cb0421562e5abf73871ac5c` · Size: 432,911 bytes
+- Chalano: `python Final/CSE423_Sec08_Group9_Tesla_Chaalai.py`
+
+Repo-r baki file (`CSE423_Tesla_Chaalai.py`, `Shuvo_Datta_Feature_4-6.py`) purono version, final na.
+
 ## Team
 - Shuvo Datta (21101241) - Feature 4, 5, 6
 - Md Asraful Islam Emon (21301012) - Feature 1, 2, 3
