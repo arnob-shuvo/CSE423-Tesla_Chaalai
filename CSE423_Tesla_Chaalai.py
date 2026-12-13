@@ -50,7 +50,12 @@ import random
 # SADHARON 1: settings ar khelar sadharon obostha (shob feature-i eta use kore)
 # ##############################################################################################
 
-JANALA_W, JANALA_H = 960, 600     # 720p (lab PC) screen-eo puro janala dhore
+JANALA_W, JANALA_H = 1280, 720    # boro janala (16:9); template-er glutInitWindowSize diyei
+# Depth test (GL_DEPTH_TEST): buX Lab Plan, Lab Projects niyom 5 -
+# "if you need better visualization, you can use GL_Depth() if you want." Tai eta chalu.
+# Kache-r jinish dur-er jinish-ke shothik bhabe dheke dey (painter's kram-er bhul thake na).
+# False korle age-r moto shudhu painter's algorithm.
+GOBHIRATA_CHALU = True
 fovY = 62
 RASTA_LOMBA = 4600       # rasta kotodur lomba (Y dik); gate-er porew rasta chole (notun elakay dhoka)
 RASTA_CHORA = 760        # rasta-r chora (X dik), majhe divider
@@ -61,6 +66,7 @@ level = 1                # 1 = gramer rasta
 cam_x, cam_y = 0.0, 0.0  # camera kothay
 cam_dekha = (0.0, -100.0, 100.0, 0.0, 0.0, 0.0)  # camera (chokh x,y,z, takano x,y,z)
 DEKHA = 1600             # koto dur porjonto aanka hobe (dhir PC-te nije kome)
+DEKHA_LOKKHO = 1600      # DEKHA dhire dhire ei dike jay
 fps = 0.0
 fps_gona = 0
 fps_shuru = 0.0
@@ -89,7 +95,14 @@ khobor = ""              # porda-r majhe choto khobor
 khobor_baki = 0.0
 shesh_karon = ""         # keno khela shesh holo
 kapuni_baki = 0.0        # porda kapbe (screen shake) aro koto second
+lal_baki = 0.0           # dhakka-r por porda-r dhare lal frame aro koto second
 auto_chalano = False     # cheat: X chaple rickshaw nije chole
+# Level 9 shesh hole: B = bari firi (hishab dekhe shesh), K = arek khep (abar gram theke,
+# DIN 2, DIN 3 ... protita din-e ektu kothin). Din 1 sokal, Din 2 bikel, Din 3 raat, abar sokal.
+din = 1                  # kotodin (khep) cholche
+mot_somoy = 0.0          # shob mile koto second chalalam
+mot_jatri = 0            # shob mile koyjon jatri pouchhe dilam
+din_banner = 0.0         # "DIN 2 - BIKEL" boro lekha koto second dekhabe
 
 
 def khobor_dao(lekha, somoy=2.5):
@@ -585,21 +598,24 @@ def rong_gun(rong, k):
 
 JHAPSA = (0.84, 0.86, 0.84)
 bostu_y = None            # ghurano (local) jinish aankar shomoy tar asol y
+cam_pichone = False       # camera pichone takiye ache (V)
 
 
 def dhuli(rong, y):
     yy = bostu_y if bostu_y is not None else y
-    f = (yy - gari_y - 150.0) / 1900.0
+    f = (yy - gari_y - 150.0) / (DEKHA + 250.0)
     if f <= 0:
         return rong
-    if f > 0.72:
-        f = 0.72
+    f = f * 1.05
+    if f > 0.86:
+        f = 0.86                      # aanka-r shesh shimanay prai kuasha-r rong: hothat gayeb dekhay na
     return (rong[0] + (JHAPSA[0] - rong[0]) * f,
             rong[1] + (JHAPSA[1] - rong[1]) * f,
             rong[2] + (JHAPSA[2] - rong[2]) * f)
 
 
 ek_sathe = False         # True hole box() nije glBegin/glEnd kore na (onek box ek glBegin-e)
+mat_gobhir = 0           # koyta glPushMatrix-er bhitore achi (0 = jogot-er x,y,z)
 ek_pash = False          # True hole shudhu camera-r dike-r pash aanka hoy (drishyer jinish)
 
 
@@ -628,6 +644,19 @@ def box(x, y, z, sx, sy, sz, rong, shob=False):
     # Camera shob somoy pichon-upor theke dekhe, tai samner (+y) ar nicher mukh
     # dekha jay na -> shob=False hole oi duita aanka hoy na (khela taratari chole).
     # ek_pash=True hole dui pasher moddhe shudhu camera-r dike-r pash-ta aanka hoy.
+    if not rekord:
+        # dure-r chhoto jinish (bolt, batti, jhalor, janala) dekha-i jay na: aanki na
+        by = bostu_y if bostu_y is not None else (y if mat_gobhir == 0 else None)
+        if by is not None:
+            dur = by - gari_y
+            if dur > 450 and max(sx, sy, sz) < dur * 0.012:
+                return
+            if mat_gobhir == 0:
+                if cam_pichone:
+                    if y - sy / 2.0 > cam_y + 60:
+                        return                          # pichone takale camera-r "pichon" ulta dike
+                elif y + sy / 2.0 < cam_y - 60:
+                    return                              # camera-r pichone
     rong = dhuli(rong, y)
     r0, r1, r2 = rong
     hx, hy, hz = sx / 2.0, sy / 2.0, sz / 2.0
@@ -662,6 +691,63 @@ def box(x, y, z, sx, sy, sz, rong, shob=False):
                 box_tukra(x1, x2, y1, y2, z1, z2, d)
             else:
                 kaj_rakho(x, y, z, 0, d, mati)
+        return
+    bindu = glVertex3f                              # ekhane rekord nei: soja GL (Python-er ek dhap kom)
+    if TINT_ON and ((r0 >= 0.99 and r1 >= 0.9) or (r0 >= 0.94 and r1 <= 0.16 and r2 <= 0.16)):
+        rong_dao = glColor3f                        # batti: bikel/raate-o ujjol (tint chara)
+    else:
+        rong_dao = RONG_EKHON
+    if mat_gobhir == 0 and GOBHIRATA_CHALU:
+        # jogot-er x,y,z: camera je mukh-gulo dekhte pay shudhu segulo (depth test baki samlay)
+        cz = cam_dekha[2]
+        if not ek_sathe:
+            glBegin(GL_QUADS)
+        if cz > z2:
+            rong_dao(r0, r1, r2)
+            bindu(x1, y1, z2); bindu(x2, y1, z2); bindu(x2, y2, z2); bindu(x1, y2, z2)
+        if cam_x > x2:
+            rong_dao(r0 * 0.62, r1 * 0.62, r2 * 0.62)
+            bindu(x2, y1, z1); bindu(x2, y2, z1); bindu(x2, y2, z2); bindu(x2, y1, z2)
+        elif cam_x < x1:
+            rong_dao(r0 * 0.80, r1 * 0.80, r2 * 0.80)
+            bindu(x1, y1, z1); bindu(x1, y1, z2); bindu(x1, y2, z2); bindu(x1, y2, z1)
+        if cam_y < y1:
+            rong_dao(r0 * 0.92, r1 * 0.92, r2 * 0.92)
+            bindu(x1, y1, z1); bindu(x2, y1, z1); bindu(x2, y1, z2); bindu(x1, y1, z2)
+        elif cam_y > y2:
+            rong_dao(r0 * 0.70, r1 * 0.70, r2 * 0.70)
+            bindu(x1, y2, z1); bindu(x1, y2, z2); bindu(x2, y2, z2); bindu(x2, y2, z1)
+        if cz < z1:
+            rong_dao(r0 * 0.45, r1 * 0.45, r2 * 0.45)
+            bindu(x1, y1, z1); bindu(x1, y2, z1); bindu(x2, y2, z1); bindu(x2, y1, z1)
+        if not ek_sathe:
+            aanka_shesh()
+        return
+    if GOBHIRATA_CHALU:
+        # ghurano/sorano jinish: camera-ke local-e ene (loc_cam) shudhu dekha mukh-gulo
+        lx, ly, lz = loc_cam
+        if not ek_sathe:
+            glBegin(GL_QUADS)
+        if lz > z2:
+            rong_dao(r0, r1, r2)
+            bindu(x1, y1, z2); bindu(x2, y1, z2); bindu(x2, y2, z2); bindu(x1, y2, z2)
+        if lx > x2:
+            rong_dao(r0 * 0.62, r1 * 0.62, r2 * 0.62)
+            bindu(x2, y1, z1); bindu(x2, y2, z1); bindu(x2, y2, z2); bindu(x2, y1, z2)
+        elif lx < x1:
+            rong_dao(r0 * 0.80, r1 * 0.80, r2 * 0.80)
+            bindu(x1, y1, z1); bindu(x1, y1, z2); bindu(x1, y2, z2); bindu(x1, y2, z1)
+        if ly < y1:
+            rong_dao(r0 * 0.92, r1 * 0.92, r2 * 0.92)
+            bindu(x1, y1, z1); bindu(x2, y1, z1); bindu(x2, y1, z2); bindu(x1, y1, z2)
+        elif ly > y2:
+            rong_dao(r0 * 0.70, r1 * 0.70, r2 * 0.70)
+            bindu(x1, y2, z1); bindu(x1, y2, z2); bindu(x2, y2, z2); bindu(x2, y2, z1)
+        if lz < z1:
+            rong_dao(r0 * 0.45, r1 * 0.45, r2 * 0.45)
+            bindu(x1, y1, z1); bindu(x1, y2, z1); bindu(x2, y2, z1); bindu(x2, y1, z1)
+        if not ek_sathe:
+            aanka_shesh()
         return
     if not ek_sathe:
         glBegin(GL_QUADS)
@@ -730,16 +816,30 @@ def box_tukra(x1, x2, y1, y2, z1, z2, d):
             kaj_rakho((a1 + a2) / 2, (b1 + b2) / 2, (z1 + z2) / 2, 0, dd)
 
 
+def golok_bhag(y):
+    # kache-r golok beshi tukra (mosrin gol, konar khaj nei), dure-r golok kom tukra (taratari)
+    dur = abs(y - gari_y)
+    if dur < 700:
+        return 18, 12
+    if dur < 1300:
+        return 12, 9
+    return 9, 7
+
+
 def golok(x, y, z, r, rong):
     # golok: niche garo, upore halka ekta chhoto golok = alo porar bhab
     rong = dhuli(rong, y)
-    rong_dao(*rong_gun(rong, 0.72))
+    if alo_rong(rong[0], rong[1]) and kal() != 0:
+        glColor3f(*rong)                           # batti: raate-o ujjol
+    else:
+        rong_dao(*rong_gun(rong, 0.72))
     mat_dhoro()
     sorao(x, y, z)
-    gol_aanko(r, 9, 7)
+    sl, st = golok_bhag(y)
+    gol_aanko(r, sl, st)
     rong_dao(*rong)
     sorao(r * 0.18, -r * 0.15, r * 0.22)
-    gol_aanko(r * 0.82, 9, 7)
+    gol_aanko(r * 0.82, sl, st)
     mat_chharo()
 
 
@@ -748,7 +848,7 @@ def dondo(x, y, z, r, uchchota, rong):
     rong_dao(*dhuli(rong, y))
     mat_dhoro()
     sorao(x, y, z)
-    nol_aanko(r, r, uchchota, 10, 1)
+    nol_aanko(r, r, uchchota, 14, 1)
     mat_chharo()
 
 
@@ -782,7 +882,10 @@ CLIP_NICHE, CLIP_UPOR = -1e9, 1e9   # ei y-seemar baire aanka hoy na (gate-er op
 def dekha_jay(y, age=1900, pichone=350):
     # camera-r samne-pichone ei range-er jinish-i shudhu aanka hoy (taratari chole).
     # Dhir PC-te DEKHA nije nije kome jay (niche idle() dekho).
-    return gari_y - pichone < y < gari_y + min(age, DEKHA) and CLIP_NICHE <= y <= CLIP_UPOR
+    nich = gari_y - pichone
+    if not cam_pichone and cam_y - 80 < nich:
+        nich = cam_y - 80                  # camera aro pichone thakle (police/ura camera) oi porjonto-o aanki
+    return nich < y < gari_y + min(age, DEKHA) and CLIP_NICHE <= y <= CLIP_UPOR
 
 
 def gol_chhaya(x, y, r, z, rong):
@@ -833,6 +936,8 @@ AKKHOR = {
     "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
     "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
     "U": ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+    "J": ["00111", "00010", "00010", "00010", "00010", "10010", "01100"],
+    "X": ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
     "W": ["10001", "10001", "10001", "10101", "10101", "11011", "10001"],
     "V": ["10001", "10001", "10001", "10001", "01010", "01010", "00100"],
     "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
@@ -850,23 +955,27 @@ AKKHOR = {
     "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"],
     "!": ["00100", "00100", "00100", "00100", "00100", "00000", "00100"],
     "/": ["00001", "00010", "00010", "00100", "01000", "01000", "10000"],
+    "?": ["01110", "10001", "00001", "00110", "00100", "00000", "00100"],
+    ",": ["00000", "00000", "00000", "00000", "00110", "00100", "01000"],
+    ".": ["00000", "00000", "00000", "00000", "00000", "00110", "00110"],
+    "%": ["11001", "11010", "00010", "00100", "01000", "01011", "10011"],
 }
 
 
-def lekha_3d(text, cx, y, z_niche, pixel, rong):
-    # y tole (camera-r dike mukh kore) lekha aanki. cx = lekhar majh, z_niche = nicher kinara.
-    # glBegin(GL_QUADS) er bhitore dakte hoy.
-    if bostu_y is not None and bostu_y - gari_y > 950 and pixel < 2.5:
-        return                            # dure-r chhoto lekha pora jay na: aanki na
-    rong_dao(*rong)
-    x0 = cx - len(text) * 6 * pixel / 2
+LEKHA_CACHE = {}
+
+
+def lekha_tukra(text):
+    tukra = LEKHA_CACHE.get(text)
+    if tukra is not None:
+        return tukra
+    # lekhar pixel-gulo ekbar-i hishab kori (sari-te pashapashi "1" gulo joda), porer bar shudhu aanki
+    tukra = []
     for i, ch in enumerate(text):
         noksha = AKKHOR.get(ch)
         if noksha is None:
-            continue                      # space
-        bx = x0 + i * 6 * pixel
+            continue
         for sari in range(7):
-            z1 = z_niche + (6 - sari) * pixel
             row = noksha[sari]
             j = 0
             while j < 5:
@@ -874,40 +983,66 @@ def lekha_3d(text, cx, y, z_niche, pixel, rong):
                     k = j
                     while k < 5 and row[k] == "1":
                         k += 1
-                    bindu(bx + j * pixel, y, z1)
-                    bindu(bx + k * pixel, y, z1)
-                    bindu(bx + k * pixel, y, z1 + pixel)
-                    bindu(bx + j * pixel, y, z1 + pixel)
+                    tukra.append((i * 6 + j, i * 6 + k, 6 - sari))
                     j = k
                 else:
                     j += 1
+    LEKHA_CACHE[text] = tukra
+    return tukra
+
+
+LEKHA_CHOUKO = {}
+
+
+def lekha_chouko(text):
+    # lekha_tukra-r upor-niche eki (a, b) tukra jora diye boro choukona: kom quad, eki chehara
+    ch = LEKHA_CHOUKO.get(text)
+    if ch is not None:
+        return ch
+    khola = {}                                   # (a, b) -> [r_niche, r_upor]
+    ch = []
+    for (a, b, r) in sorted(lekha_tukra(text), key=lambda t: (t[0], t[1], t[2])):
+        k = khola.get((a, b))
+        if k is not None and k[1] + 1 == r:
+            k[1] = r
+        else:
+            if k is not None:
+                ch.append((a, b, k[0], k[1] + 1))
+            khola[(a, b)] = [r, r]
+    for (a, b), k in khola.items():
+        ch.append((a, b, k[0], k[1] + 1))
+    LEKHA_CHOUKO[text] = ch
+    return ch
+
+
+def lekha_3d(text, cx, y, z_niche, pixel, rong):
+    # y tole (camera-r dike mukh kore) lekha aanki. cx = lekhar majh, z_niche = nicher kinara.
+    # glBegin(GL_QUADS) er bhitore dakte hoy.
+    by = bostu_y if bostu_y is not None else (y if mat_gobhir == 0 else None)
+    if by is not None and (by - gari_y > 950 or (by - gari_y > 600 and pixel < 2.5)):
+        return                            # dure-r chhoto lekha pora jay na: aanki na
+    rong_dao(*rong)
+    x0 = cx - len(text) * 6 * pixel / 2
+    for (a, b, r1, r2) in lekha_chouko(text):
+        z1, z2 = z_niche + r1 * pixel, z_niche + r2 * pixel
+        xa, xb = x0 + a * pixel, x0 + b * pixel
+        bindu(xa, y, z1)
+        bindu(xb, y, z1)
+        bindu(xb, y, z2)
+        bindu(xa, y, z2)
 
 
 def lekha_pashe(text, x, cy, z_niche, pixel, rong):
     # lekha_3d-er moto, kintu x tole (rastar dike mukh kore) lekha: akkhor +y dike agay
     rong_dao(*rong)
     y0 = cy - len(text) * 6 * pixel / 2
-    for i, ch in enumerate(text):
-        noksha = AKKHOR.get(ch)
-        if noksha is None:
-            continue
-        by = y0 + i * 6 * pixel
-        for sari in range(7):
-            z1 = z_niche + (6 - sari) * pixel
-            row = noksha[sari]
-            j = 0
-            while j < 5:
-                if row[j] == "1":
-                    k = j
-                    while k < 5 and row[k] == "1":
-                        k += 1
-                    bindu(x, by + j * pixel, z1)
-                    bindu(x, by + k * pixel, z1)
-                    bindu(x, by + k * pixel, z1 + pixel)
-                    bindu(x, by + j * pixel, z1 + pixel)
-                    j = k
-                else:
-                    j += 1
+    for (a, b, r1, r2) in lekha_chouko(text):
+        z1, z2 = z_niche + r1 * pixel, z_niche + r2 * pixel
+        ya, yb = y0 + a * pixel, y0 + b * pixel
+        bindu(x, ya, z1)
+        bindu(x, yb, z1)
+        bindu(x, yb, z2)
+        bindu(x, ya, z2)
 
 
 def gol_chhaya_ekta(x, y):
@@ -919,6 +1054,14 @@ def gol_chhaya_ekta(x, y):
 def manush_aanko(x, y, kon, pa, jama, lungi, ragi=False, lathi=False):
     # ekjon manush: pa (dol khay), lungi/pant, jama, hat, matha + chul
     global bostu_y
+    if y - gari_y > 450 or (y < gari_y - 250 and not cam_pichone):
+        # dure (ba pichone): hat-pa alada na, 3 ta box-ei manush (choto dekhay, farak bojha jay na)
+        box_shuru()
+        box(x, y, 9, 9, 5, 18, (0.45, 0.30, 0.20) if lungi is None else lungi)
+        box(x, y, 33, 14, 7, 22, jama)
+        box(x, y, 46, 7, 7, 9, (0.58, 0.40, 0.26))
+        box_shesh()
+        return
     bostu_y = y
     mat_dhoro()
     sorao(x, y, 0)
@@ -955,10 +1098,10 @@ def cone(x, y, uchu=20):
     rong_dao(*dhuli((1.0, 0.45, 0.05), y))
     mat_dhoro()
     sorao(x, y, 0)
-    nol_aanko(6, 1, uchu, 8, 1)
+    nol_aanko(6, 1, uchu, 12, 1)
     sorao(0, 0, uchu * 0.45)
     rong_dao(*dhuli((0.97, 0.97, 0.95), y))
-    nol_aanko(3.8, 2.6, uchu * 0.18, 8, 1)
+    nol_aanko(3.8, 2.6, uchu * 0.18, 12, 1)
     mat_chharo()
 
 
@@ -1004,12 +1147,74 @@ LANE_CHORA = 163                # ekta lane-er chora (~3.5 m)
 
 def rastar_map_thik_koro():
     # level 9 (300 feet expressway): onek chora rasta (dui dike 5 ta kore lane), majhe chora median
-    global HALF, DIVIDER, FUTPATH_X
+    # (asol chhobi dekhe) 300 Feet: majhe chora median, dui dike 4 lane-er main rasta (rickshaw
+    # ekhane chole), tarpor sobuj fali (FUTPATH_X porjonto), tarpor 3 lane-er service road,
+    # hatar rasta, ar sobar baire khal. Mot 14 lane.
+    global HALF, DIVIDER, FUTPATH_X, LANE_X_9
     if level == 9:
-        HALF, DIVIDER = 40 + 5 * LANE_CHORA, 40
+        HALF, DIVIDER = 70 + 4 * LANE_CHORA, 70
     else:
         HALF, DIVIDER = RASTA_CHORA / 2, 14
     FUTPATH_X = HALF + FUTPATH_CHORA
+    LANE_X_9 = HALF
+
+
+# 300 Feet (July 36 Expressway)-er interchange (asol chhobi dekhe): main rasta (4+4 lane)
+# dhal beye matir niche underpass-e neme jay, upore matir somane gol roundabout-er ring
+# (majhe gol futo diye niche dekha jay). Underpass-er mukh-e (portal) sonali lekhay
+# "JULY 36 EXPRESSWAY" ar lane nombor. Service road matir upor diyei chole.
+# Rickshaw, traffic, camera shobai dhal beye name, abar uthe ase (uchu-nichu).
+J_SHURU, J_NICH, J_UTHA, J_SHESH = 800.0, 1350.0, 2650.0, 3200.0   # dhal shuru, niche, uthte shuru, shesh
+J_Y = 2000.0                         # roundabout-er kendro
+J_GOBHIR = 250.0                     # underpass koto niche
+J_RING = (300.0, 640.0)              # roundabout ring-er bhitor/baire bahu
+LANE_X_9 = 70 + 4 * LANE_CHORA       # underpass-er baire-r deyal (|x|) = main rasta-r kinara
+SERVICE_CHORA = 3 * LANE_CHORA       # service road (3 lane)
+
+
+def j_dhal(y):
+    # underpass-er tol koto niche (0 = matir somane)
+    if y <= J_SHURU or y >= J_SHESH:
+        return 0.0
+    if J_NICH <= y <= J_UTHA:
+        return J_GOBHIR
+    f = (y - J_SHURU) / (J_NICH - J_SHURU) if y < J_NICH else (J_SHESH - y) / (J_SHESH - J_UTHA)
+    return J_GOBHIR * f * f * (3 - 2 * f)
+
+
+def j_niche(x, y):
+    # (x, y)-te rasta-r uchchota: level 9-er underpass lane-e minus, baki shob jaygay 0
+    if level == 9 and DIVIDER - 4 < abs(x) < LANE_X_9 + 4:
+        return -j_dhal(y)
+    return 0.0
+
+
+def urar_bhag():
+    # 0 = mati-te (underpass-er dhal mene chole), 1 = akashe (dhal mane na, nijer uchchotay ure).
+    # Takeoff-er prothom 50 unit-e dhire dhire dhal theke chhute jay, tai lafiye othe na.
+    return min(1.0, gari_z / 50.0)
+
+
+def gari_jomi_z():
+    # rickshaw-er niche jomi koto niche: underpass-e mati-te thakle -250 porjonto, urle 0-er dike
+    return j_niche(gari_x, gari_y) * (1.0 - urar_bhag())
+
+
+def ring_er_niche(x, y):
+    # 300 Feet-er roundabout ring-er thik nich (underpass-er bhitor): ekhane ura/landing hoy na
+    return level == 9 and j_dhal(y) > 60 and math.hypot(x, y - J_Y) < J_RING[1] + 60
+
+
+def j_baad(ta, tb):
+    # level 9-e [ta, tb] theke underpass-er gorto-r angsho bad diye baki tukra
+    if level != 9 or tb <= J_SHURU or ta >= J_SHESH:
+        return [(ta, tb)]
+    out = []
+    if ta < J_SHURU:
+        out.append((ta, J_SHURU))
+    if tb > J_SHESH:
+        out.append((J_SHESH, tb))
+    return out
 
 
 def pash_tairi():
@@ -1056,8 +1261,12 @@ def pash_tairi():
 BARI, GACH, KHUTI, MEGH, DOORER = pash_tairi()
 
 
+TARA = [((i * 1373) % 5200 - 2600, (i * 2711) % 5200 - 2600) for i in range(60)]
+
+
 def akash_aanko():
     # diganter kache jhapsa sada, upore nil (rong-er gradient, per-vertex color)
+    ak = AKASH_RONG[kal()]
     R = 3200
     tukra = 16
     mat_dhoro()
@@ -1068,27 +1277,39 @@ def akash_aanko():
         a2 = 2 * math.pi * (i + 1) / tukra
         c1, s1 = math.cos(a1) * R, math.sin(a1) * R
         c2, s2 = math.cos(a2) * R, math.sin(a2) * R
-        # nicher patti: dhulo-jhapsa
-        rong_dao(0.90, 0.88, 0.80)
+        # nicher patti: dhulo-jhapsa (bikel-e komla, raate gaDh nil)
+        glColor3f(*ak[0])
         bindu(c1, s1, -200); bindu(c2, s2, -200)
-        rong_dao(0.78, 0.85, 0.92)
+        glColor3f(*ak[1])
         bindu(c2, s2, 500); bindu(c1, s1, 500)
         # uporer patti: nil
-        rong_dao(0.78, 0.85, 0.92)
+        glColor3f(*ak[1])
         bindu(c1, s1, 500); bindu(c2, s2, 500)
-        rong_dao(0.50, 0.70, 0.92)
+        glColor3f(*ak[2])
         bindu(c2, s2, 2600); bindu(c1, s1, 2600)
     aanka_shesh()
     # chad
-    quad_aanko(-R, -R, R, R, 2600, (0.50, 0.70, 0.92))
+    glColor3f(*ak[2])
+    aanka_shuru(GL_QUADS)
+    bindu(-R, -R, 2600); bindu(R, -R, 2600); bindu(R, R, 2600); bindu(-R, R, 2600)
+    aanka_shesh()
+    if raat():
+        # tara (chhoto sada bindu-r moto quad)
+        aanka_shuru(GL_QUADS)
+        glColor3f(0.95, 0.95, 0.85)
+        for (tx, ty) in TARA:
+            bindu(tx, ty, 2590); bindu(tx + 14, ty, 2590); bindu(tx + 14, ty + 14, 2590); bindu(tx, ty + 14, 2590)
+        aanka_shesh()
     mat_chharo()
+    if raat():
+        return                                       # raate megh na
     for (mx, my, mz, mr) in MEGH:
         rong_dao(0.97, 0.97, 0.97)
         for (ox, oz, k) in ((0, 0, 1.0), (mr * 1.1, -10, 0.7), (-mr * 1.1, -12, 0.65), (mr * 0.4, 18, 0.7)):
             mat_dhoro()
             sorao(mx + ox, my, mz + oz)
             boro_koro(1.6, 1.0, 0.55)
-            gol_aanko(mr * k, 10, 8)
+            gol_aanko(mr * k, 14, 10)
             mat_chharo()
 
 
@@ -1160,14 +1381,36 @@ def shohor_rasta_aanko():
     shuru = max(0.0, gari_y - 400, CLIP_NICHE)
     shesh = min(RASTA_LOMBA, gari_y + 2000, CLIP_UPOR)
     # mati / ghash (dure)
-    quad_aanko(-3000, max(-400, CLIP_NICHE), 3000, min(RASTA_LOMBA + 3000, CLIP_UPOR), 0, (0.55, 0.62, 0.42))
-    # pitch
-    quad_aanko(-HALF, shuru, HALF, shesh, 1, PITCH_RONG)
+    g1, g2 = max(-400, CLIP_NICHE), min(RASTA_LOMBA + 3000, CLIP_UPOR)
+    if level == 9 and g1 < J_SHESH and g2 > J_SHURU:
+        # underpass-er gorto-r upor mati nei
+        for (ya, yb) in ((g1, J_SHURU), (J_SHESH, g2)):
+            if ya < yb:
+                quad_aanko(-3000, ya, 3000, yb, 0, (0.55, 0.62, 0.42))
+        a, b = max(g1, J_SHURU), min(g2, J_SHESH)
+        quad_aanko(-3000, a, -LANE_X_9, b, 0, (0.55, 0.62, 0.42))
+        quad_aanko(LANE_X_9, a, 3000, b, 0, (0.55, 0.62, 0.42))
+    else:
+        quad_aanko(-3000, g1, 3000, g2, 0, (0.55, 0.62, 0.42))
+    # pitch (300 Feet-er underpass-er jaygay matir pitch nei, sekhane gorto)
+    if level == 9 and shuru < J_SHESH and shesh > J_SHURU:
+        a, b = max(shuru, J_SHURU), min(shesh, J_SHESH)
+        if shuru < a:
+            quad_aanko(-HALF, shuru, HALF, a, 1, PITCH_RONG)
+        if b < shesh:
+            quad_aanko(-HALF, b, HALF, shesh, 1, PITCH_RONG)
+        for (xa, xb) in ((-HALF, -LANE_X_9), (-DIVIDER, DIVIDER), (LANE_X_9, HALF)):
+            quad_aanko(xa, a, xb, b, 1, PITCH_RONG)
+    else:
+        quad_aanko(-HALF, shuru, HALF, shesh, 1, PITCH_RONG)
     # ektu purono rastar daag (patch)
     aanka_shuru(GL_QUADS)
     y = (int(shuru / 150)) * 150.0
     while y < min(shesh, gari_y + 900):
         px = ((y * 37) % (2 * HALF - 60)) - HALF + 30
+        if j_niche(px, y) < 0 or j_niche(px + 22, y) < 0:
+            y += 150
+            continue
         quad_v(px - 18, y, px + 22, y + 26, 1.2, (0.35, 0.36, 0.37))
         y += 150
 
@@ -1180,13 +1423,16 @@ def shohor_rasta_aanko():
             continue
         for i in range(1, lane_sonkha):
             lx = DIVIDER + (HALF - DIVIDER) * i / lane_sonkha
+            if j_niche(lx, y) < 0 or j_niche(lx, y + 40) < 0:
+                continue                    # underpass-er lane dag underpass-e aanka hoy
             quad_v(-lx - 2, y, -lx + 2, y + 40, 1.5, (0.88, 0.88, 0.86))
             quad_v(lx - 2, y, lx + 2, y + 40, 1.5, (0.88, 0.88, 0.86))
         y += 90
     # kinarar holud rekha
-    for (ta, tb) in tukra_kato(shuru, shesh):
-        quad_v(-HALF + 6, ta, -HALF + 10, tb, 1.5, (0.95, 0.80, 0.15))
-        quad_v(HALF - 10, ta, HALF - 6, tb, 1.5, (0.95, 0.80, 0.15))
+    for (ta0, tb0) in tukra_kato(shuru, shesh):
+        for (ta, tb) in j_baad(ta0, tb0):
+            quad_v(-HALF + 6, ta, -HALF + 10, tb, 1.5, (0.95, 0.80, 0.15))
+            quad_v(HALF - 10, ta, HALF - 6, tb, 1.5, (0.95, 0.80, 0.15))
 
     # futpath: iter tile (dui rong, check pattern) kache; dure ek rong
     tile_shesh = min(shesh, gari_y + 450)
@@ -1201,13 +1447,15 @@ def shohor_rasta_aanko():
             mid = (xa + xb) / 2
             r1 = (0.66, 0.36, 0.28) if k % 2 == 0 else (0.58, 0.30, 0.23)
             r2 = (0.58, 0.30, 0.23) if k % 2 == 0 else (0.66, 0.36, 0.28)
+            if level == 9:
+                r1, r2 = (0.36, 0.56, 0.26), (0.40, 0.60, 0.29)      # 300 Feet: sobuj ghash-er fali
             quad_v(xa, y, mid, y + 40, 6, r1)
             quad_v(mid, y, xb, y + 40, 6, r2)
         y += 40
         k += 1
     for (ta, tb) in tukra_kato(y, shesh, 2):
         for (xa, xb) in ((-FUTPATH_X, -HALF), (HALF, FUTPATH_X)):
-            quad_v(xa, ta, xb, tb, 6, (0.62, 0.33, 0.25))
+            quad_v(xa, ta, xb, tb, 6, (0.38, 0.58, 0.27) if level == 9 else (0.62, 0.33, 0.25))
     if khola_rasta():
         # divider nei: majhkhane sada kata kata dag (dui dikei gari)
         y = (int(shuru / 70)) * 70.0
@@ -1262,7 +1510,7 @@ def bari_aanko(x, y, chora, gabhir, uchcho, rong, sign, dik):
     mukh = x - dik * (gabhir / 2)          # rastar dike deyal
     box(mukh - dik * 2, y, 50, 2, chora - 6, 14, sign)
     dur = y - gari_y
-    if dur > 650:
+    if dur > 520:
         return
     # niche dokan: shutter + signboard-er lekha + chhauni
     box(mukh - dik * 0.6, y, 22, 1, chora - 16, 40, (0.48, 0.50, 0.52))
@@ -1272,7 +1520,9 @@ def bari_aanko(x, y, chora, gabhir, uchcho, rong, sign, dik):
     z = 85
     tola = 0
     while z < uchcho - 25:
-        box(mukh - dik * 0.6, y, z, 1, chora * 0.78, 20, (0.30, 0.40, 0.48))
+        box(mukh - dik * 0.6, y, z, 1, chora * 0.78, 20,
+            ((1.0, 0.92, 0.62) if (tola + int(y)) % 3 and not load_shedding(y) else (0.30, 0.40, 0.48))
+            if raat() else (0.30, 0.40, 0.48))
         if dur < 350:
             if tola % 2 == 0:
                 box(mukh - dik * 6, y - chora / 4, z - 12, 12, 30, 2, (0.75, 0.74, 0.70))
@@ -1280,6 +1530,243 @@ def bari_aanko(x, y, chora, gabhir, uchcho, rong, sign, dik):
                 box(mukh - dik * 4, y + chora / 4 + 16, z - 6, 8, 12, 9, (0.90, 0.90, 0.88))
         z += 42
         tola += 1
+
+
+# Gulshan (level 6): ovijato elaka - uchu kach-er tower (nil/sobuj-nil/rupali kach, protita
+# tolay sada slab-er dag, niche showroom-er kach-er podium), chourastar konay gol bagan +
+# khejur/pam gach, ar signal-er age sobuj gantry board "GULSHAN-2 CIRCLE".
+KACH_RONG = [(0.30, 0.50, 0.62), (0.22, 0.38, 0.52), (0.56, 0.66, 0.72), (0.20, 0.30, 0.36),
+             (0.42, 0.58, 0.55), (0.62, 0.70, 0.76)]
+
+
+def gulshan_bari_aanko(x, y, chora, gabhir, uchcho, rong, sign, dik):
+    H = 260 + uchcho * 1.6
+    kach = KACH_RONG[int(y / 7 + (dik > 0) * 3) % len(KACH_RONG)]
+    box(x, y, H / 2, gabhir, chora - 4, H, kach)
+    mukh = x - dik * (gabhir / 2)
+    box(x, y, 31, gabhir + 6, chora + 2, 62, (0.86, 0.86, 0.84))         # podium
+    box(mukh - dik * 3.6, y, 30, 1, chora - 12, 44, (0.72, 0.82, 0.86))   # showroom kach
+    box(mukh - dik * 3.8, y, 56, 1.2, chora - 24, 6, sign)                # podium-er nam-er patti
+    box(x, y, H + 8, gabhir - 24, chora - 28, 16, (0.30, 0.32, 0.34))     # chhader machine ghor
+    dur = y - gari_y
+    if dur > 560 or dur < -260:
+        return                              # dure / pichone: shudhu kach-er tower (kom box)
+    raate = raat()
+    z = 84.0
+    tola = 0
+    while z < H - 10:
+        if raate:
+            r = (1.0, 0.93, 0.70) if (tola * 7 + int(y)) % 4 and not load_shedding(y) else (0.20, 0.26, 0.32)
+            box(mukh - dik * 0.7, y, z + 10, 1, chora - 14, 14, r)
+        box(mukh - dik * 0.9, y, z, 1.2, chora - 2, 3, (0.88, 0.90, 0.90))   # tolar sada slab dag
+        z += 42 if dur < 260 else 84            # dure ek tola por por (dekhte eki, box ordhek)
+        tola += 1
+    if 0 < dur < 380:
+        for o in (-0.5, 0.5):                                              # konar ulombo fin
+            box(mukh - dik * 1.2, y + o * (chora - 8), H / 2, 2.5, 4, H, (0.82, 0.84, 0.86))
+
+
+def mohammadpur_bari_aanko(x, y, chora, gabhir, uchcho, rong, sign, dik):
+    # Mohammadpur: purono ghinji bari - rong moyla-fikka, deyale onek signboard (upor-niche),
+    # chhade kalo panir tank, balcony-te rongin kapor shukay, dokan-er samne rongin tirpal
+    moyla = (rong[0] * 0.80, rong[1] * 0.78, rong[2] * 0.74)
+    bari_aanko(x, y, chora, gabhir, min(uchcho, 220), moyla, sign, dik)
+    H = min(uchcho, 220)
+    mukh = x - dik * (gabhir / 2)
+    dur = y - gari_y
+    if dur > 450 or dur < -150:
+        return
+    box(x + dik * 15, y + chora / 4, H + 12, 18, 18, 24, (0.10, 0.10, 0.11))     # panir tank
+    k = int(y) % 5
+    s2 = [(0.95, 0.75, 0.10), (0.10, 0.55, 0.30), (0.85, 0.15, 0.15), (0.10, 0.40, 0.80),
+          (0.95, 0.95, 0.92)][k]
+    box(mukh - dik * 2.5, y - chora / 5, 76, 2, chora * 0.5, 16, s2)              # 2nd signboard
+    box(mukh - dik * 2.5, y + chora / 4, 98, 2, chora * 0.4, 12, sign)            # 3rd (uporer)
+    box(mukh - dik * 12, y, 47, 22, chora - 8, 2, s2)                             # dokan-er tirpal
+    if 0 < dur < 300:
+        for i in range(4):                                                        # shukano kapor
+            kr = [(0.85, 0.20, 0.30), (0.20, 0.45, 0.85), (0.95, 0.85, 0.20), (0.30, 0.65, 0.35)][(i + k) % 4]
+            box(mukh - dik * 9, y - chora / 4 + i * 9, 120, 1, 7, 12, kr)
+
+
+def cha_dokan_aanko():
+    # Mohammadpur-er futpath-e chayer dokan: chhoto tong, kettle-er chula theke dhoa uthe,
+    # bench-e manush boshe cha khay
+    global bostu_y
+    for y in (1240.0, 2600.0, 3050.0):          # station, signal, breaker-er pash bad diye
+        if not dekha_jay(y, 1200, 200):
+            continue
+        x = -(HALF + 42)
+        bostu_y = y
+        box_shuru()
+        box(x, y, 20, 30, 50, 40, (0.55, 0.40, 0.22))                  # tong (kather)
+        box(x, y, 42, 36, 58, 3, (0.20, 0.45, 0.70))                   # chal
+        box(x + 12, y - 14, 44, 8, 8, 6, (0.75, 0.75, 0.76))           # kettle
+        box(x + 12, y - 14, 39, 10, 10, 4, (0.25, 0.20, 0.18))         # chula
+        for i in range(4):                                             # bayam (biscuit-er boyam)
+            box(x + 12, y + 2 + i * 7, 45, 5, 5, 8, (0.85, 0.88, 0.80))
+        box(x + 22, y + 45, 8, 10, 60, 3, (0.45, 0.30, 0.18))          # bench
+        t = level_somoy
+        for i in range(4):                                             # dhoa (dhusor, uthe chhoriye jay)
+            f = ((t * 0.6 + i * 0.25) % 1.0)
+            sz = 4 + 10 * f
+            box(x + 12 + math.sin(t + i) * 4 * f, y - 14, 52 + 40 * f, sz, sz, sz,
+                (0.70 + 0.2 * f, 0.70 + 0.2 * f, 0.72 + 0.2 * f))
+        box_shesh()
+        bostu_y = None
+        if y - gari_y < 450:
+            manush_aanko(x + 22, y + 35, 90, 0, (0.95, 0.95, 0.92), (0.30, 0.35, 0.50))
+
+
+def gulshan_circle_aanko():
+    gulo = chourasta_gulo()
+    if len(gulo) < 2:
+        return
+    c = gulo[1]
+    sg = c - 85 - CR_ADH                   # signal-er y
+    global bostu_y
+    if dekha_jay(c, 1300, 300):
+        bostu_y = c
+        box_shuru()
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                cx, cy = sx * (FUTPATH_X + 85), c + sy * (CR_ADH + 95)
+                for i in range(6):                                     # gol nichu deyal
+                    a = i * math.pi / 3
+                    box(cx + math.cos(a) * 44, cy + math.sin(a) * 44, 5, 34, 34, 10, (0.85, 0.84, 0.80))
+                box(cx, cy, 6, 80, 80, 8, (0.28, 0.55, 0.24))          # bhitore ghash
+                box(cx, cy, 52, 7, 7, 92, (0.50, 0.38, 0.24))          # pam gach-er kando
+                for i in range(3):                                     # pata (chhoriye)
+                    a = i * 2.094
+                    box(cx + math.cos(a) * 16, cy + math.sin(a) * 16, 96, 30, 30, 4, (0.20, 0.52, 0.22))
+                box(cx - sx * 30, cy - sy * 30, 14, 18, 18, 14, (0.85, 0.30, 0.45))   # ful-er tob
+        box_shesh()
+        bostu_y = None
+    gy = sg - 420                          # area board ar AI camera board-ke dheke na
+    if dekha_jay(gy, 1900, 200) and abs(gy - cam_y) > 70:   # camera-r gaye lagle (pash diye jacche) aanki na
+        bostu_y = gy
+        box_shuru()
+        for d in (-1, 1):
+            box(d * (HALF + 18), gy, 150, 10, 10, 300, (0.55, 0.57, 0.58))
+        box(0, gy, 296, 2 * HALF + 46, 10, 10, (0.55, 0.57, 0.58))
+        box(-HALF / 2, gy - 6, 274, 330, 3, 44, (0.05, 0.42, 0.25))
+        box(-HALF / 2, gy - 6.5, 274, 324, 3, 38, (0.96, 0.96, 0.94))
+        box(-HALF / 2, gy - 7, 274, 318, 3, 34, (0.05, 0.42, 0.25))
+        box_shesh()
+        aanka_shuru(GL_QUADS)
+        lekha_3d("GULSHAN-2 CIRCLE", -HALF / 2, gy - 9, 265, 2.4, (1.0, 1.0, 0.96))   # raate-o jole
+        aanka_shesh()
+        bostu_y = None
+
+
+# Mirpur-er MRT line 6: Shewrapara station (asol chhobi dekhe: rastar majhkhaner khutir upor
+# lomba uchu station, dui pashe platform, kach-er deyal-e sada ulombo frame, upore sada chhad
+# jeta dui pashe beriye thake, futpath theke sirir tower). Station-er duijon mathay sobuj
+# board-e nam. 6 bogir train (sada shorir, kalo janalar sari, lal-sobuj dag) dui line-e dui
+# dike chole, station-e eshe dhire thame, kichukkhon dariye abar chole jay.
+STN_Y1, STN_Y2 = 1700.0, 2300.0
+METRO_DECK_Z = 213.0
+BOGI_LOMBA, BOGI_SHONKHA = 260.0, 6
+METRO_GOTI = 330.0
+
+
+def metro_obostha(dik):
+    # dik=+1: uttore jay (amar dike, bam line x=50), dik=-1: dokkhine (dan line x=140)
+    # fire: samner mathar y (ba None jodi rastar kache na)
+    lomba = BOGI_SHONKHA * BOGI_LOMBA
+    if dik > 0:
+        y0, ys, y1 = -2200.0, STN_Y2 - 10, RASTA_LOMBA + lomba + 1600
+    else:
+        y0, ys, y1 = RASTA_LOMBA + 2200.0, STN_Y1 + 10, -lomba - 1600
+    d1, d2 = abs(ys - y0), abs(y1 - ys)
+    t1, t2 = 1.45 * d1 / METRO_GOTI, 1.45 * d2 / METRO_GOTI
+    thama, fak = 7.0, 5.0
+    chokro = t1 + thama + t2 + fak
+    t = (level_somoy + (0.0 if dik > 0 else chokro * 0.47)) % chokro
+    if t < t1:
+        u = t / t1
+        return y0 + (ys - y0) * (1 - math.cos(math.pi * u)) / 2 * 1.0 if u < 1 else ys
+    if t < t1 + thama:
+        return ys
+    if t < t1 + thama + t2:
+        u = (t - t1 - thama) / t2
+        return ys + (y1 - ys) * (1 - math.cos(math.pi * u)) / 2
+    return None
+
+
+def metro_train_aanko():
+    sada, janala = (0.93, 0.94, 0.95), ((1.0, 0.95, 0.78) if raat() else (0.12, 0.16, 0.22))
+    lal, sobuj = (0.82, 0.10, 0.12), (0.05, 0.55, 0.30)
+    for dik, tx in ((1, 50.0), (-1, 140.0)):
+        samne = metro_obostha(dik)
+        if samne is None:
+            continue
+        z0 = METRO_DECK_Z + 6
+        for i in range(BOGI_SHONKHA):
+            cy = samne - dik * (BOGI_LOMBA / 2 + i * BOGI_LOMBA)
+            if not dekha_jay(cy, 2400, 450):
+                continue
+            L = BOGI_LOMBA - 8
+            box(tx, cy, z0 + 38, 56, L, 64, sada)                          # shorir
+            if abs(cy - gari_y) > 900:
+                box(tx, cy, z0 + 46, 57, L - 30, 24, janala)               # dure: shudhu janala
+                continue
+            box(tx, cy, z0 + 48, 57, L - 30, 20, janala)                   # janalar sari
+            box(tx, cy, z0 + 33, 57.5, L - 4, 4, lal)                      # lal dag
+            box(tx, cy, z0 + 27, 57.5, L - 4, 3, sobuj)                    # sobuj dag
+            box(tx, cy, z0 + 72, 44, L - 20, 4, (0.72, 0.74, 0.76))        # chhad
+            box(tx, cy, z0 + 3, 40, L - 50, 6, (0.20, 0.20, 0.22))         # niche chaka/bogie
+            for dorja in (-0.25, 0.25):                                    # dorja (dui pashe)
+                box(tx, cy + dorja * L, z0 + 36, 57.2, 16, 46, (0.70, 0.72, 0.75))
+            if i == 0:
+                # samner nak: kalo kach, niche lal, headlight
+                ny = cy + dik * (L / 2 + 6)
+                box(tx, ny, z0 + 34, 54, 12, 58, sada)
+                box(tx, ny + dik * 4, z0 + 50, 46, 6, 22, janala)
+                box(tx, ny + dik * 6, z0 + 26, 50, 2, 6, lal)
+                for hx in (-17, 17):
+                    box(tx + hx, ny + dik * 6.5, z0 + 18, 7, 2, 4, (1.0, 0.98, 0.85))
+
+
+def shewrapara_aanko():
+    if not (dekha_jay(STN_Y1, 2600, 500) or dekha_jay(STN_Y2, 2600, 500) or STN_Y1 < gari_y < STN_Y2):
+        return
+    global bostu_y
+    my = (STN_Y1 + STN_Y2) / 2
+    L = STN_Y2 - STN_Y1
+    kach = (0.55, 0.68, 0.74)
+    sada = (0.92, 0.92, 0.90)
+    dhusor = (0.72, 0.72, 0.70)
+    box_shuru()
+    box(95, my, 200, 260, L, 14, (0.80, 0.79, 0.76), True)            # platform-er slab (choora)
+    box(95, my, 168, 220, L - 40, 30, dhusor)                         # concourse tola (nicher)
+    box(95, my, 168, 224, L - 44, 12, (0.38, 0.48, 0.55))             # concourse-er kach-er sari
+    for d in (-1, 1):
+        x = 95 + d * 128
+        box(x, my, 248, 3, L, 56, kach)                               # platform-er kach-er deyal
+        k = STN_Y1 + 20
+        while k < STN_Y2:
+            box(x + d * 1.5, k, 248, 3, 3, 56, sada)                  # ulombo frame
+            k += 40
+        box(x + d * 2, my, 222, 4, L, 6, sada)                        # nicher patti
+    box(95, my, 282, 300, L + 40, 8, sada)                            # boro chhad (dui pashe beriye)
+    box(95, my, 289, 200, L + 20, 6, (0.84, 0.85, 0.86))              # chhader kuj (bak bhab)
+    box(95, my, 277, 304, L + 44, 3, (0.55, 0.58, 0.62))              # chhader dhar
+    # futpath theke siri-r tower (dan futpath-e, dui mathay) + concourse-e jawar bridge
+    for sy in (STN_Y1 + 60, STN_Y2 - 60):
+        box(HALF + 40, sy, 88, 46, 70, 176, (0.80, 0.80, 0.78))
+        box(HALF + 40, sy, 140, 47, 50, 60, kach)
+        box((HALF + 40 + 205) / 2, sy, 176, HALF + 40 - 205, 40, 16, dhusor)
+    box_shesh()
+    # nam-er board (sobuj, sada lekha) duijon mathay, rastar dike mukh
+    bostu_y = STN_Y1
+    box_shuru()
+    box(95, STN_Y1 - 26, 262, 170, 3, 30, (0.05, 0.42, 0.25))
+    box_shesh()
+    aanka_shuru(GL_QUADS)
+    lekha_3d("SHEWRAPARA", 95, STN_Y1 - 28, 254, 2.2, (1.0, 1.0, 0.96))
+    aanka_shesh()
+    bostu_y = None
 
 
 def shohor_flyover_aanko():
@@ -1307,6 +1794,10 @@ def shohor_flyover_aanko():
             box(0, y - 11.2, 70, 12, 1, 18, rong_gun(ban, 0.6))
         y += 300
         k += 1
+    shewrapara_aanko()
+    box_shuru()
+    metro_train_aanko()
+    box_shesh()
 
 
 def shohor_pash_aanko():
@@ -1318,7 +1809,7 @@ def shohor_pash_aanko():
             box(bx, by, bu / 2, bc, bc, bu, br)
     for b in BARI:
         if dekha_jay(b[1], 1900, 250) and not (b[0] < 0 and brac_kache(b[1])) and not chourastay(b[1], b[2] / 2 + 32):
-            bari_aanko(*b)
+            (gulshan_bari_aanko if level == 6 else mohammadpur_bari_aanko if level == 5 else bari_aanko)(*b)
     kacher_gach = []
     for (gx, gy) in GACH:
         if dekha_jay(gy, 2000, 250) and not (gx < 0 and brac_kache(gy)) and not chourastay(gy, 40):
@@ -1328,6 +1819,8 @@ def shohor_pash_aanko():
             else:
                 box(gx, gy, 58, 40, 40, 36, (0.24, 0.50, 0.20))
     # bidyut khuti + tar (protita tar ek tukra, kache-i shudhu)
+    raat_ekhon = raat()
+    bati_pul = []
     for y in KHUTI:
         if not dekha_jay(y, 1400, 300) or brac_kache(y) or chourastay(y, 40):
             continue
@@ -1335,12 +1828,34 @@ def shohor_pash_aanko():
             x0 = dik * (HALF + 12)
             box(x0, y, 75, 5, 5, 150, (0.55, 0.55, 0.53))
             box(x0, y, 146, 34, 3, 3, (0.35, 0.35, 0.35))
+            if y - gari_y < 1300:
+                # rastar dike beriye thaka street light-er hat + mathay sodium batti (raate holud jole)
+                box(x0 - dik * 26, y, 156, 52, 3, 3, (0.50, 0.50, 0.50))
+                box(x0 - dik * 52, y, 153, 16, 9, 5, (1.0, 0.90, 0.55) if raat_ekhon else (0.70, 0.70, 0.66))
+                if raat_ekhon and y - gari_y < 1000:
+                    bati_pul.append((x0 - dik * 60, y))
             if y - gari_y < 800:
                 box(x0 - dik * 10, y, 128, 10, 10, 14, (0.25, 0.27, 0.25))   # transformer
-                for t in range(4):
-                    box(x0 + (t - 1.5) * 8, y + 100, 138 - t * 2, 0.7, 200, 0.7, (0.07, 0.07, 0.07))
+                for t in range(9 if level == 5 and y - gari_y < 450 else 4):   # Mohammadpur-e tar-er jot
+                    box(x0 + (t - 1.5) * (8 if t < 4 else 5), y + 100, 138 - t * 2 - (t % 3) * 4,
+                        0.7, 200, 0.7, (0.07, 0.07, 0.07))
+                if level == 5:
+                    box(x0 - dik * 4, y + 40, 122, 9, 9, 9, (0.07, 0.07, 0.07))   # tar-er dola
     box_shesh()
     ek_pash = False
+    if bati_pul:
+        # raate street light-er niche rastay holdete alor gol "pool" (dui staro: baire halka, bhitore ujjol)
+        aanka_shuru(GL_QUADS)
+        for (bx, by) in bati_pul:
+            for (r, rg, z) in ((95, (0.26, 0.22, 0.12), 1.62), (55, (0.40, 0.33, 0.16), 1.66)):
+                glColor3f(*rg)
+                for i in range(6):
+                    a1, a2 = i * math.pi / 3, (i + 1) * math.pi / 3
+                    bindu(bx, by, z)
+                    bindu(bx + math.cos(a1) * r, by + math.sin(a1) * r * 0.8, z)
+                    bindu(bx + math.cos(a2) * r, by + math.sin(a2) * r * 0.8, z)
+                    bindu(bx, by, z)
+        aanka_shesh()
     for (gx, gy) in kacher_gach:
         golok(gx, gy, 52, 20, (0.24, 0.50, 0.20))
         if gy - gari_y < 350:
@@ -1651,7 +2166,7 @@ def aam_gach(x, y, k):
     rong_dao(*dhuli((0.34, 0.25, 0.17), y))
     mat_dhoro()
     sorao(x, y, 0)
-    nol_aanko(7 * k, 4 * k, 60 * k, 7, 1)
+    nol_aanko(7 * k, 4 * k, 60 * k, 10, 1)
     mat_chharo()
     box_shuru()
     box(x + 12 * k, y, 52 * k, 26 * k, 4 * k, 4 * k, (0.34, 0.25, 0.17))
@@ -1749,10 +2264,10 @@ def khorer_gada(x, y, z0):
     rong_dao(*dhuli((0.80, 0.66, 0.30), y))
     mat_dhoro()
     sorao(x, y, z0)
-    nol_aanko(16, 18, 22, 10, 1)
+    nol_aanko(16, 18, 22, 16, 1)
     sorao(0, 0, 22)
     rong_dao(*dhuli((0.88, 0.74, 0.36), y))
-    nol_aanko(18, 0, 28, 10, 1)
+    nol_aanko(18, 0, 28, 16, 1)
     mat_chharo()
     dondo(x, y, z0 + 46, 1.2, 10, (0.40, 0.30, 0.20))
 
@@ -1854,13 +2369,14 @@ def gram_pash_aanko():
 
 
 LEVEL_NAM = ["", "Gramer Rasta", "Local Bazaar", "Uttara", "Mirpur", "Mohammadpur",
-             "Gulshan Traffic Zone", "Badda and U-Loop", "Roadwork Zone", "300 Feet / Purbachal"]
+             "Gulshan Traffic Zone", "Badda and U-Loop", "Progoti Soroni Roadwork", "300 Feet / Purbachal"]
 BOARD_Y = (350.0, 1700.0)          # protita level-e duita board
 
 
 def nam_board_aanko():
     text = LEVEL_NAM[level].upper().replace(" AND ", " ")
-    for by in BOARD_Y:
+    # Badda-y 2nd board U-loop-er pore (loop-er deck-er sathe jate na lage)
+    for by in ((350.0, 2480.0) if level == 7 else (350.0, 3800.0) if level == 9 else BOARD_Y):
         if not dekha_jay(by, 1500, 150):
             continue
         if level == 1:
@@ -1933,96 +2449,400 @@ def brac_aanko():
     for (cx, cy) in ((-80, -200), (-80, 200), (80, -200), (80, 200)):
         box(x + cx, y + cy, upor + 25, 6, 6, 42, (0.75, 0.75, 0.72))
     box(x, y, upor + 48, G + 90, L + 110, 5, (0.13, 0.19, 0.36))        # solar chhad (garo nil)
-    # rastar dike nam: majhamajhi uchchotay sada patti (rasta theke dekha jay)
-    box(mukh + 3, y, 170, 2, 470, 40, (0.97, 0.97, 0.95))
-    lekha_pashe("BRAC UNIVERSITY", mukh + 5, y, 157, 4.4, (0.10, 0.22, 0.55))
+    box_shesh()
+    guchchho_na = False
+    brac_gate_aanko()
+
+
+def brac_gate_aanko():
+    # Pragati Sarani-r dike notun campus-er "Main Entrance" (BRAC-er nijer chhobi/render dekhe):
+    # ek tolar nichu terracotta iter pavilion, majhkhane khola probesh-poth (pichone garo kach,
+    # samne sada gol-khuti-r sari), chhade ghon sobuj jhop-er kinara + kotogulo gach,
+    # kinara theke lota jhule thake; iter deyale sada lekhay "BRAC UNIVERSITY".
+    gx, y = -FUTPATH_X - 18, BRAC_Y
+    it = (0.64, 0.33, 0.22)                  # terracotta it
+    it_garo = (0.52, 0.25, 0.17)
+    khuti = (0.88, 0.88, 0.86)
+    sobuj = (0.24, 0.52, 0.22)
+    pata = (0.18, 0.44, 0.18)
+    mukh = gx + 14                           # rastar dike-r deyal
+    global guchchho_na
+    guchchho_na = True
+    box_shuru()
+    for d in (-1, 1):                                          # dui pasher iter deyal (wing)
+        box(gx - 6, y + d * 115, 60, 40, 100, 120, it)
+        for z in (22, 44, 66):                                 # iter sari-r halka dag
+            box(mukh + 0.6, y + d * 115, z, 1, 98, 2, it_garo)
+    box(gx - 6, y, 98, 40, 130, 44, it)                        # probesh-er upore iter lintel
+    box(gx - 24, y, 38, 6, 130, 76, (0.16, 0.20, 0.25))        # bhitorer garo kach
+    box(gx - 6, y, 1, 40, 130, 2, (0.78, 0.76, 0.72))          # probesh-er mejhe
+    for o in (-48, -16, 16, 48):                               # sada gol-khuti
+        box(gx + 6, y + o, 38, 7, 7, 76, khuti)
+    box(gx - 6, y, 124, 46, 338, 8, sobuj)                     # chhader jhop-er kinara
+    for o in (-150, -100, -40, 30, 95, 148):                   # jhule thaka lota
+        box(mukh + 3, y + o, 116, 1.5, 22, 9, sobuj)
+    for o in (-125, -55, 20, 90, 140):                         # chhader gach
+        box(gx - 10, y + o, 140, 4, 4, 26, (0.40, 0.28, 0.18))
+        box(gx - 10, y + o, 160, 30, 34, 22, pata)
+    lekha_pashe("BRAC UNIVERSITY", mukh + 1, y, 88, 2.6, (0.97, 0.96, 0.92))
     box_shesh()
     guchchho_na = False
 
 
-# Badda (Progoti Sarani)-r U-loop: divider-er dui pashe shoru ramp upore uthe, majhe
-# divider-er upor diye ordhek-gol hoye ghure ulta dike neme ashe. Rickshaw ete othe na,
-# shudhu pash diye jay (ramp-er gaye dhakka na lagte rasta_seema() bam dike shoru hoy).
-U_SHURU, U_UPOR, U_LOOP = 1050.0, 1300.0, 1500.0   # ramp shuru, purapuri uchu, loop shuru
-U_UCHU = 95.0                                       # loop-er uchota
+# Badda (Progoti Sarani)-r U-loop (Merul Badda, BRAC-er ektu pore) - asol chhobi dekhe banano:
+#  * divider-er dui pashe (median-er gaye-r lane-e) duita shoru ramp, shoja upore uthe;
+#  * ramp-er mathay rasta-r cheye-o boro ekta gol (bulb/chabi-r gortor moto) loop:
+#    ramp baire-r dike beke boro britto hoye PURO rastar upor diye ghure ulta ramp-e neme ashe.
+#    Tai upor theke dekhle "bulb" akar; loop-er niche diye shob lane-er gari jay.
+#  * dhushor concrete deck, dui pashe nichu concrete parapet + sobuj rong-er rail patti,
+#    gol pillar (mathay cap) - ramp-er niche divider-e, loop-er niche shudhu rastar baire
+#    (futpath-e) ar ekdom samne majhe. Deck-er dhare dhare street light.
+# Rickshaw ete othe na: ramp-er pash diye jay, loop-er niche diye pere jay.
+U_SHURU = 1000.0                                    # ramp shuru (matite)
+U_UTHA = 450.0                                      # koto doirgho-te purapuri uchu hoy
+U_UCHU = 175.0                                      # deck-er uchota (~7 m; bus-o niche diye jay)
 U_BHITOR = DIVIDER + 2                              # ramp-er bhitor dhar (divider-er gaye)
-U_BAIRE = DIVIDER + 54                              # ramp-er baire-r dhar
-U_BAHU = (U_BHITOR + U_BAIRE) / 2                   # loop-er bahu (radius, ramp-er majh porjonto)
+U_BAIRE = DIVIDER + 56                              # ramp-er baire-r dhar
+U_BAHU = (U_BHITOR + U_BAIRE) / 2                   # ramp-er majh-rekha-r x
+U_ADH = (U_BAIRE - U_BHITOR) / 2                    # deck-er ordhek chora
+U_GOLA = 400.0                                      # boro loop-er bahu (majh-rekha) - rastar cheye boro
+U_BAK = 120.0                                       # ramp theke loop-e jawar bak-er bahu
+U_GOLA_Y = U_SHURU + 400.0 + math.sqrt((U_GOLA + U_BAK) ** 2 - (U_BAHU + U_BAK) ** 2)
+U_LOOP = U_SHURU + 400.0                            # ramp-er shoja ongsho ekhane shesh (bak shuru)
+U_SHESH = U_GOLA_Y + U_GOLA + U_ADH                 # loop-er shobcheye dur dhar
 
 
-def uloop_uchu(y):
-    # ramp-er ei y-te koto uchu (mosrin dhal)
-    if y <= U_SHURU:
+def uloop_uchu(s):
+    # ramp-er shuru theke s doirgho pore deck koto uchu (mosrin dhal)
+    if s <= 0:
         return 0.0
-    if y >= U_UPOR:
+    if s >= U_UTHA:
         return U_UCHU
-    f = (y - U_SHURU) / (U_UPOR - U_SHURU)
+    f = s / U_UTHA
     return U_UCHU * f * f * (3 - 2 * f)
 
 
+def uloop_poth():
+    # dan pasher ramp-er majh-rekha: shoja -> bak (dan dike) -> boro britto (ulta ghori) loop-er matha porjonto
+    # protita bindu: (x, y, s)
+    pt = []
+    a, yb = U_BAHU, U_LOOP
+    y = U_SHURU
+    while y < yb:
+        pt.append((a, y))
+        y += 40.0
+    fx, fy = a + U_BAK, yb                       # bak-er kendro
+    cx, cy = 0.0, U_GOLA_Y                        # boro britto-r kendro
+    fe = math.atan2(cy - fy, cx - fx)             # bak shesh (kendro-r dike)
+    n = 6
+    for i in range(n):
+        f = math.pi + (fe - math.pi) * i / n
+        pt.append((fx + U_BAK * math.cos(f), fy + U_BAK * math.sin(f)))
+    g0 = math.atan2(fy - cy, fx - cx)
+    n = 22
+    for i in range(n + 1):
+        g = g0 + (math.pi / 2 - g0) * i / n
+        pt.append((cx + U_GOLA * math.cos(g), cy + U_GOLA * math.sin(g)))
+    out = []
+    s = 0.0
+    for i, (x, y) in enumerate(pt):
+        if i:
+            s += math.hypot(x - pt[i - 1][0], y - pt[i - 1][1])
+        # dhar-er dik (normal): ager-porer bindu theke
+        x0, y0 = pt[max(0, i - 1)]
+        x1, y1 = pt[min(len(pt) - 1, i + 1)]
+        l = math.hypot(x1 - x0, y1 - y0) or 1.0
+        out.append((x, y, uloop_uchu(s), -(y1 - y0) / l, (x1 - x0) / l))
+    return out
+
+
+U_POTH = uloop_poth()
+
+
 def uloop_aanko():
-    if not dekha_jay(U_LOOP, 2600, 300) and not (U_SHURU - 300 < gari_y < U_LOOP + 200):
+    if not dekha_jay(U_SHURU, 3000, 300) and not (U_SHURU - 300 < gari_y < U_SHESH + 300):
         return
-    deck = (0.74, 0.73, 0.70)
-    pet = (0.58, 0.58, 0.56)
-    deyal = (0.86, 0.85, 0.82)
-    # pillar (ramp-er niche, loop-er niche)
-    y = U_SHURU + 120
-    while y < U_LOOP:
-        z = uloop_uchu(y)
-        if z > 25 and dekha_jay(y, 2400, 300):
-            for dik in (-1, 1):
-                box_shuru()
-                box(dik * U_BAHU, y, (z - 10) / 2, 16, 16, z - 10, (0.78, 0.77, 0.74))
-                box_shesh()
-        y += 125
-    if dekha_jay(U_LOOP + U_BAHU, 2400, 300):
-        box_shuru()
-        box(0, U_LOOP + U_BAHU, (U_UCHU - 10) / 2, 18, 18, U_UCHU - 10, (0.78, 0.77, 0.74))
-        box_shesh()
-    # dui ramp: chhoto chhoto tukra, protita alada jinish (painter-e thik kram)
+    deck = (0.50, 0.50, 0.50)       # pich-dhala deck
+    pet = (0.55, 0.55, 0.53)        # nicher pet
+    dhar = (0.80, 0.79, 0.76)       # concrete parapet/fascia
+    rail = (0.22, 0.55, 0.35)       # sobuj rail patti
+    khuti = (0.74, 0.73, 0.70)
+    w = U_ADH
     for dik in (-1, 1):
-        xa, xb = sorted((dik * U_BHITOR, dik * U_BAIRE))
-        y = U_SHURU
-        while y < U_LOOP:
-            y2 = min(U_LOOP, y + 50)
-            if dekha_jay(y, 2400, 300):
-                z1, z2 = uloop_uchu(y), uloop_uchu(y2)
-                n1, n2 = max(0.3, z1 - 10), max(0.3, z2 - 10)
-                box_shuru()
-                rong_dao(*dhuli(pet, y))                                   # nicher pet
-                bindu(xa, y, n1); bindu(xb, y, n1); bindu(xb, y2, n2); bindu(xa, y2, n2)
-                rong_dao(*dhuli(deck, y))                                  # deck
-                bindu(xa, y, z1 + 1); bindu(xb, y, z1 + 1); bindu(xb, y2, z2 + 1); bindu(xa, y2, z2 + 1)
-                for px in (xa, xb):                                        # dui pasher deyal
-                    rong_dao(*dhuli(deyal if px * dik > U_BHITOR else pet, y))
-                    bindu(px, y, n1); bindu(px, y2, n2); bindu(px, y2, z2 + 8); bindu(px, y, z1 + 8)
-                box_shesh()
-            y = y2
-    # majher ordhek-gol loop (divider-er upor diye)
-    if dekha_jay(U_LOOP, 2400, 300):
-        z = U_UCHU
-        n = 10
-        for i in range(n):
-            a1 = math.pi * i / n
-            a2 = math.pi * (i + 1) / n
+        P = U_POTH
+        for i in range(len(P) - 1):
+            x1, y1, z1, nx1, ny1 = P[i]
+            x2, y2, z2, nx2, ny2 = P[i + 1]
+            x1 *= dik; x2 *= dik; nx1 *= dik; nx2 *= dik
+            ym = (y1 + y2) / 2
+            if not dekha_jay(ym, 2600, 300):
+                continue
+            # bam/dan dhar
+            e1 = ((x1 + nx1 * w, y1 + ny1 * w), (x1 - nx1 * w, y1 - ny1 * w))
+            e2 = ((x2 + nx2 * w, y2 + ny2 * w), (x2 - nx2 * w, y2 - ny2 * w))
+            b1, b2 = max(0.3, z1 - 12), max(0.3, z2 - 12)
             box_shuru()
-            ci = [(-math.cos(a), math.sin(a)) for a in (a1, a2)]
-            # deck-er upor
-            rong_dao(*dhuli(deck, U_LOOP))
-            for (r1, r2) in ((U_BHITOR, U_BAIRE),):
-                bindu(ci[0][0] * r1, U_LOOP + ci[0][1] * r1, z + 1)
-                bindu(ci[0][0] * r2, U_LOOP + ci[0][1] * r2, z + 1)
-                bindu(ci[1][0] * r2, U_LOOP + ci[1][1] * r2, z + 1)
-                bindu(ci[1][0] * r1, U_LOOP + ci[1][1] * r1, z + 1)
-            # baire-r deyal + pet-er dhar
-            rong_dao(*dhuli(deyal, U_LOOP))
-            r = U_BAIRE
-            bindu(ci[0][0] * r, U_LOOP + ci[0][1] * r, z - 10)
-            bindu(ci[1][0] * r, U_LOOP + ci[1][1] * r, z - 10)
-            bindu(ci[1][0] * r, U_LOOP + ci[1][1] * r, z + 8)
-            bindu(ci[0][0] * r, U_LOOP + ci[0][1] * r, z + 8)
+            rong_dao(*dhuli(pet, ym))                                   # nicher pet
+            bindu(*e1[0], b1); bindu(*e1[1], b1); bindu(*e2[1], b2); bindu(*e2[0], b2)
+            rong_dao(*dhuli(deck, ym))                                  # deck
+            bindu(*e1[0], z1 + 1); bindu(*e1[1], z1 + 1); bindu(*e2[1], z2 + 1); bindu(*e2[0], z2 + 1)
+            if i % 2 == 0 and z1 > 3:                                   # majhe sada dag
+                mx1, my1, mx2, my2 = x1, y1, (x1 + x2) / 2, (y1 + y2) / 2
+                rong_dao(*dhuli((0.92, 0.92, 0.88), ym))
+                bindu(mx1 + nx1 * 1.5, my1 + ny1 * 1.5, z1 + 1.4); bindu(mx1 - nx1 * 1.5, my1 - ny1 * 1.5, z1 + 1.4)
+                bindu(mx2 - nx2 * 1.5, my2 - ny2 * 1.5, (z1 + z2) / 2 + 1.4); bindu(mx2 + nx2 * 1.5, my2 + ny2 * 1.5, (z1 + z2) / 2 + 1.4)
+            for k in (0, 1):                                            # dui pasher fascia + parapet + rail
+                (ax, ay), (bx, by) = e1[k], e2[k]
+                rong_dao(*dhuli(dhar, ym))
+                bindu(ax, ay, b1); bindu(bx, by, b2); bindu(bx, by, z2 + 7); bindu(ax, ay, z1 + 7)
+                rong_dao(*dhuli(rail, ym))
+                bindu(ax, ay, z1 + 7); bindu(bx, by, z2 + 7); bindu(bx, by, z2 + 10); bindu(ax, ay, z1 + 10)
             box_shesh()
+            # pillar: ramp-er niche (divider-er pashe), loop-er niche shudhu rastar baire
+            if i % 3 == 1 and z1 > 40 and (y1 < U_LOOP or abs(x1) > HALF + 15):
+                box_shuru()
+                box(x1, y1, (z1 - 12) / 2, 15, 15, z1 - 12, khuti)
+                box(x1, y1, z1 - 16, 34, 26, 8, khuti)                  # pillar-er cap
+                box_shesh()
+            # street light: deck-er baire-r dhare
+            if i % 4 == 2 and z1 > 60:
+                if y1 < U_LOOP:
+                    baire = abs(e1[0][0]) > abs(e1[1][0])
+                else:
+                    baire = math.hypot(e1[0][0], e1[0][1] - U_GOLA_Y) > math.hypot(e1[1][0], e1[1][1] - U_GOLA_Y)
+                lx, ly = e1[0] if baire else e1[1]
+                box_shuru()
+                box(lx, ly, z1 + 30, 2.5, 2.5, 46, (0.45, 0.46, 0.48))
+                box(lx, ly, z1 + 54, 12, 5, 3, (0.95, 0.93, 0.75))
+                box_shesh()
+    # loop-er matha-y (rastar majhe divider-er upor) ekta pillar
+    if dekha_jay(U_GOLA_Y + U_GOLA, 2600, 300):
+        box_shuru()
+        box(0, U_GOLA_Y + U_GOLA, (U_UCHU - 12) / 2, 17, 17, U_UCHU - 12, khuti)
+        box(0, U_GOLA_Y + U_GOLA, U_UCHU - 16, 30, 36, 8, khuti)
+        box_shesh()
+
+
+def jonction_aanko():
+    # 300 Feet-er underpass + roundabout ring + portal-er lekha
+    if not (gari_y - 500 < J_SHESH and gari_y + DEKHA > J_SHURU):
+        return
+    tol = (0.36, 0.37, 0.38)
+    deyal = (0.80, 0.78, 0.72)
+    sada = (0.92, 0.92, 0.90)
+    aanka_shuru(GL_QUADS)
+    y = J_SHURU
+    while y < J_SHESH:
+        y2 = y + 50.0
+        if gari_y - 450 < y < gari_y + 3000:          # dure-o aanki, nahole gorto-te futo dekha jay
+            z1, z2 = -j_dhal(y), -j_dhal(y2)
+            for dik in (-1, 1):
+                xa, xb = sorted((dik * DIVIDER, dik * LANE_X_9))
+                rong_dao(*dhuli(tol, y))                               # underpass-er tol
+                bindu(xa, y, z1 + 1); bindu(xb, y, z1 + 1); bindu(xb, y2, z2 + 1); bindu(xa, y2, z2 + 1)
+                if int(y / 50) % 2 == 0:                                # lane-er majher dag
+                    rong_dao(*dhuli(sada, y))
+                    for k in (1, 2, 3):
+                        lx = dik * (DIVIDER + LANE_CHORA * k)
+                        bindu(lx - 2, y, z1 + 1.5); bindu(lx + 2, y, z1 + 1.5); bindu(lx + 2, y2, z2 + 1.5); bindu(lx - 2, y2, z2 + 1.5)
+                bx = dik * LANE_X_9                                     # baire-r deyal + parapet
+                rong_dao(*dhuli(deyal, y))
+                bindu(bx, y, z1); bindu(bx, y2, z2); bindu(bx, y2, 12); bindu(bx, y, 12)
+                rong_dao(*dhuli((0.70, 0.68, 0.62), y))
+                bindu(bx, y, 12); bindu(bx, y2, 12); bindu(bx + dik * 6, y2, 12); bindu(bx + dik * 6, y, 12)
+                mx = dik * DIVIDER                                      # majher (median) deyal
+                rong_dao(*dhuli((0.72, 0.70, 0.65), y))
+                bindu(mx, y, z1); bindu(mx, y2, z2); bindu(mx, y2, 7); bindu(mx, y, 7)
+        y = y2
+    # roundabout ring (matir cheye ektu uchu, majhe gol futo)
+    r1, r2 = J_RING
+    n = 32
+    if dekha_jay(J_Y, 2400, 400):
+        for i in range(n):
+            a1 = 2 * math.pi * i / n
+            a2 = 2 * math.pi * (i + 1) / n
+            c1, s1, c2, s2 = math.cos(a1), math.sin(a1), math.cos(a2), math.sin(a2)
+            rong_dao(*dhuli((0.42, 0.43, 0.44), J_Y))                   # ring-er rasta
+            bindu(c1 * r1, J_Y + s1 * r1, 12); bindu(c1 * r2, J_Y + s1 * r2, 12)
+            bindu(c2 * r2, J_Y + s2 * r2, 12); bindu(c2 * r1, J_Y + s2 * r1, 12)
+            rong_dao(*dhuli(deyal, J_Y))                                # baire-r mukh
+            bindu(c1 * r2, J_Y + s1 * r2, -24); bindu(c2 * r2, J_Y + s2 * r2, -24)
+            bindu(c2 * r2, J_Y + s2 * r2, 12); bindu(c1 * r2, J_Y + s1 * r2, 12)
+            rong_dao(*dhuli(deyal, J_Y))                                # bhitorer mukh + railing
+            bindu(c1 * r1, J_Y + s1 * r1, -24); bindu(c2 * r1, J_Y + s2 * r1, -24)
+            bindu(c2 * r1, J_Y + s2 * r1, 22); bindu(c1 * r1, J_Y + s1 * r1, 22)
+            rong_dao(*dhuli((0.55, 0.56, 0.56), J_Y))                   # niche
+            bindu(c1 * r1, J_Y + s1 * r1, -24); bindu(c1 * r2, J_Y + s1 * r2, -24)
+            bindu(c2 * r2, J_Y + s2 * r2, -24); bindu(c2 * r1, J_Y + s2 * r1, -24)
+            if i % 2 == 0:                                              # majher sobuj bagan-er dhar
+                rong_dao(*dhuli((0.30, 0.55, 0.28), J_Y))
+                rm = r1 + 14
+                bindu(c1 * r1, J_Y + s1 * r1, 13); bindu(c1 * rm, J_Y + s1 * rm, 13)
+                bindu(c2 * rm, J_Y + s2 * rm, 13); bindu(c2 * r1, J_Y + s2 * r1, 13)
+    aanka_shesh()
+    # portal: underpass-er mukh-er upor beam, sonali lekha, lane nombor
+    py = J_Y - r2 - 4
+    if dekha_jay(py, 2400, 300):
+        box_shuru()
+        for dik in (-1, 1):
+            cx = dik * (DIVIDER + LANE_X_9) / 2
+            box(cx, py, -12, LANE_X_9 - DIVIDER, 10, 48, (0.86, 0.82, 0.70), True)
+            for k in range(4):
+                nom = str(4 - k) if dik < 0 else str(k + 1)
+                lx = dik * (DIVIDER + LANE_CHORA * (k + 0.5))
+                box(lx, py - 6, -52, 22, 2, 22, (0.96, 0.96, 0.95))
+                lekha_3d(nom, lx, py - 7.5, -48, 2.2, (0.85, 0.12, 0.12))
+            # dui pashe gol chinho (sobuj-lal)
+            ex = dik * (LANE_X_9 - 22)
+            box(ex, py - 6, -2, 20, 2, 20, (0.10, 0.45, 0.25))
+            box(ex, py - 7.5, -2, 9, 1, 9, (0.85, 0.15, 0.15))
+        for dik in (-1, 1):
+            lekha_3d("JULY 36 EXPRESSWAY", dik * (DIVIDER + LANE_X_9) / 2, py - 6, -26, 4.0, (1.0, 0.90, 0.36))   # sonali, raate jole
+        box_shesh()
+    underpass_bati_aanko(py)
+
+
+def underpass_bati_aanko(py):
+    # asol 300 Feet-er moto: portal-er lekhar niche LED-er sari (jhilmil kore choltey thake),
+    # ring-er chhader niche lane-er upor sada alor panel, deyale shari kore holdeta bati
+    global bostu_y
+    t = time.time()
+    r1, r2 = J_RING
+    if dekha_jay(py, 2400, 300):
+        bostu_y = py
+        box_shuru()
+        k = 0
+        for dik in (-1, 1):
+            x = dik * (DIVIDER + 6)
+            while abs(x) < LANE_X_9 - 4:
+                jole = (int(t * 10) + k) % 7 != 0                       # chalti jhilik (chase)
+                box(x, py - 7, -34, 6, 2, 4, (1.0, 0.95, 0.70) if jole else (0.55, 0.45, 0.25))
+                x += dik * 11
+                k += 1
+            # lekha-r upore-o patla alor patti
+            box(dik * (DIVIDER + LANE_X_9) / 2, py - 6.5, 9, LANE_X_9 - DIVIDER - 10, 1.5, 2.5,
+                (1.0, 0.98, 0.88) if int(t * 2) % 2 else (0.95, 0.80, 0.40))
+        box_shesh()
+    if not (gari_y - 500 < J_Y + r2 and J_Y - r2 < gari_y + 2200):
+        return
+    bostu_y = None
+    box_shuru()
+    for (ya, yb) in ((J_Y - r2 + 10, J_Y - r1 - 6), (J_Y + r1 + 6, J_Y + r2 - 10)):
+        y = ya
+        while y < yb:
+            if dekha_jay(y, 2200, 300):
+                bostu_y = y
+                for dik in (-1, 1):
+                    for kk in range(4):
+                        lx = dik * (DIVIDER + LANE_CHORA * (kk + 0.5))
+                        box(lx, y, -26, 16, 7, 2, (1.0, 0.98, 0.90))     # chhader alor panel
+            y += 45
+    # deyal-er bati (gobhir ongshe, dui pashe)
+    y = J_NICH
+    k = 0
+    while y < J_UTHA:
+        if dekha_jay(y, 1800, 300):
+            bostu_y = y
+            z = -J_GOBHIR + 70
+            jole = (int(t * 3) + k) % 2 == 0
+            for dik in (-1, 1):
+                box(dik * (LANE_X_9 - 1.5), y, z, 2, 18, 5, (1.0, 0.85, 0.40) if jole else (0.95, 0.70, 0.25))
+                box(dik * (DIVIDER + 1.5), y, z - 30, 2, 12, 4, (0.70, 0.90, 1.0))
+        y += 60
+        k += 1
+    box_shesh()
+    bostu_y = None
+
+
+# ---- Speed breaker (rastar upor uchu "hump", kalo-holud dag) ----
+# Bazar, school, mor-er kache. 300 Feet-er main rastay nei (expressway).
+SPEED_BREAKER = {1: [700, 1650, 2700], 2: [500, 1250, 2050], 3: [1150, 2900], 4: [1200, 2900],
+                 5: [700, 2000, 2850], 6: [1200], 7: [450], 8: [600, 3500]}
+SB_ADH = 13.0            # breaker-er y-dike adhek chora (dhal shoho)
+SB_UCHU = 5.0            # koto uchu
+bump_baki = 0.0          # breaker-e lafanor bakir somoy
+bump_jor = 0.0           # lafano koto jore
+
+
+def speed_breaker_gulo():
+    return SPEED_BREAKER.get(level, [])
+
+
+def breaker_uchu(y):
+    # (y)-te rastar upor breaker koto uchu (chaka breaker-er upor diye uthe-name)
+    for by in speed_breaker_gulo():
+        d = abs(y - by)
+        if d < SB_ADH:
+            return SB_UCHU * (1.0 if d < 5 else (SB_ADH - d) / (SB_ADH - 5))
+    return 0.0
+
+
+def speed_breaker_aanko():
+    # kalo-holud dag: samner dhal, upor, pichoner dhal - protita dag 3 ta quad
+    gulo = speed_breaker_gulo()
+    if not gulo:
+        return
+    aanka_shuru(GL_QUADS)
+    for by in gulo:
+        if not dekha_jay(by, 1300, 100):
+            continue
+        m = rastar_majh(by)
+        a = rastar_adh() - 2
+        n = int(2 * a / 28) + 1
+        w = 2 * a / n
+        z0, z1 = 1.3, 1.3 + SB_UCHU
+        for i in range(n):
+            xa = m - a + i * w
+            xb = xa + w
+            rong = (0.95, 0.78, 0.10) if i % 2 == 0 else (0.10, 0.10, 0.10)
+            r0, r1, r2 = dhuli(rong, by)
+            rong_dao(r0 * 0.92, r1 * 0.92, r2 * 0.92)               # samner dhal
+            bindu(xa, by - SB_ADH, z0); bindu(xb, by - SB_ADH, z0); bindu(xb, by - 5, z1); bindu(xa, by - 5, z1)
+            rong_dao(r0, r1, r2)                                    # upor
+            bindu(xa, by - 5, z1); bindu(xb, by - 5, z1); bindu(xb, by + 5, z1); bindu(xa, by + 5, z1)
+            rong_dao(r0 * 0.7, r1 * 0.7, r2 * 0.7)                  # pichoner dhal
+            bindu(xa, by + 5, z1); bindu(xb, by + 5, z1); bindu(xb, by + SB_ADH, z0); bindu(xa, by + SB_ADH, z0)
+    aanka_shesh()
+    # rastar dhare sotorkota board: "SPEED BREAKER" (holud tin-er board, kalo lekha)
+    for by in gulo:
+        if not dekha_jay(by - 90, 1000, 100):
+            continue
+        bx = rastar_majh(by) - rastar_adh() - 16
+        box_shuru()
+        box(bx, by - 90, 22, 2.5, 2.5, 44, (0.45, 0.45, 0.45))
+        box(bx, by - 90, 50, 30, 2, 16, (0.98, 0.82, 0.10))
+        box_shesh()
+        aanka_shuru(GL_QUADS)
+        lekha_3d("SPEED", bx, by - 91.3, 51.5, 0.9, (0.08, 0.08, 0.08))
+        lekha_3d("BREAKER", bx, by - 91.3, 43.5, 0.7, (0.08, 0.08, 0.08))
+        aanka_shesh()
+
+
+def speed_breaker_update(ager_y, dt):
+    # breaker paar holo? jore gele lafiye uthe, goti kome, camera kape
+    global bump_baki, bump_jor, gari_goti, kapuni_baki
+    if bump_baki > 0:
+        bump_baki = max(0.0, bump_baki - dt)
+    if gari_z > 1 or ure_ache():
+        return
+    for by in speed_breaker_gulo():
+        if (ager_y < by <= gari_y) or (ager_y > by >= gari_y):
+            jor = min(1.0, abs(gari_goti) / GARI_MAX_GOTI)
+            bump_baki = 0.4
+            bump_jor = 2.0 + 14.0 * jor * jor
+            if abs(gari_goti) > 160:
+                gari_goti *= 0.6                       # jore gele dhakka kheye goti kome
+                kapuni_baki = max(kapuni_baki, 0.15 + 0.3 * jor)
+                khobor_dao("Dhopash! Speed breaker - aste chalan", 1.2)
+
+
+def bump_uchu():
+    # breaker-e lafano: chhoto bounce (sin), plus chaka breaker-er upor
+    z = breaker_uchu(gari_y)
+    if bump_baki > 0:
+        f = 1.0 - bump_baki / 0.4
+        z += math.sin(math.pi * f) * bump_jor * (1.0 - f * 0.5)
+    return z
 
 
 def rasta_aanko():
@@ -2033,34 +2853,90 @@ def rasta_aanko():
         shohor_rasta_aanko()
         if level == 7:
             uloop_aanko()
+        if level == 9:
+            jonction_aanko()
+    speed_breaker_aanko()
 
 
 def purbachal_pash_aanko():
-    # 300 feet (Purbachal Expressway): 14 lane-er chora rasta, dui pashe 100 feet chora khal,
-    # khaler upor arch bridge, futpath, majhe median-e street light,
-    # dure Purbachal-er building. Dokan/bari nei, khola akash.
+    # 300 Feet (Purbachal / July 36 Expressway), asol chhobi dekhe:
+    #   [khal] [hatar rasta] [service road 3 lane] [sobuj fali] [main 4 lane] [median] [main 4 lane] ...
+    # khaler dhalu concrete par, khaler upor sada arch bridge, rastar upor neel-sada foot overbridge,
+    # median-e uchu dui-hater street light, sobuj fali-teo light. Dokan/bari nei, khola math.
     global ek_pash
     shuru = max(gari_y - 500, CLIP_NICHE)
     shesh = min(gari_y + DEKHA + 600, CLIP_UPOR)
     KHAL = 420                                            # khaler chora
+    S_IN = FUTPATH_X                                      # service road shuru (|x|)
+    S_OUT = FUTPATH_X + SERVICE_CHORA                     # service road shesh
+    H_OUT = S_OUT + 50                                    # hatar rasta shesh, erpor khal
+    PANI = -34
     aanka_shuru(GL_QUADS)
     for dik in (-1, 1):
-        a = dik * (FUTPATH_X + 40)                       # futpath-er pore ghash-er dhar
-        b = a + dik * KHAL
-        quad_v(min(dik * FUTPATH_X, a), shuru, max(dik * FUTPATH_X, a), shesh, 0.3, (0.40, 0.56, 0.28))
-        quad_v(min(a, b), shuru, max(a, b), shesh, -0.3, (0.28, 0.50, 0.64))        # khal-er pani
-        c = b + dik * 50
-        quad_v(min(b, c), shuru, max(b, c), shesh, 0.3, (0.62, 0.58, 0.48))          # opar-er hatar rasta
-        quad_v(min(c, dik * 4000), shuru, max(c, dik * 4000), shesh, 0.2, (0.78, 0.74, 0.52))  # khola math
+        def q(xa, xb, z, rong):
+            quad_v(min(dik * xa, dik * xb), shuru, max(dik * xa, dik * xb), shesh, z, rong)
+        q(S_IN, S_OUT, 1, PITCH_RONG)                                     # service road
+        q(S_IN + 4, S_IN + 8, 1.5, (0.95, 0.80, 0.15))                    # kinarar holud dag
+        q(S_OUT - 8, S_OUT - 4, 1.5, (0.95, 0.80, 0.15))
+        q(S_OUT, H_OUT, 4, (0.72, 0.70, 0.66))                            # hatar rasta (concrete)
+        q(H_OUT + 40, H_OUT + KHAL - 40, PANI, (0.30, 0.48, 0.55))        # khal-er pani
+        q(H_OUT + KHAL + 50, 4000, 0.2, (0.66, 0.70, 0.46))               # opar-er khola math
+        q(H_OUT + KHAL, H_OUT + KHAL + 50, 3, (0.70, 0.68, 0.62))         # opar-er hatar rasta
+        # khaler dhalu par (concrete block)
+        for (x1, x2) in ((H_OUT, H_OUT + 40), (H_OUT + KHAL, H_OUT + KHAL - 40)):
+            rong_dao(*dhuli((0.62, 0.60, 0.55), shuru))
+            bindu(dik * x1, shuru, 3); bindu(dik * x1, shesh, 3)
+            bindu(dik * x2, shesh, PANI); bindu(dik * x2, shuru, PANI)
+    # service road-er lane dag
+    y = math.floor(shuru / 90) * 90
+    while y < min(shesh, gari_y + 1400):
+        for dik in (-1, 1):
+            for k in (1, 2):
+                lx = dik * (S_IN + LANE_CHORA * k)
+                quad_v(lx - 2, y, lx + 2, y + 40, 1.5, (0.88, 0.88, 0.86))
+        y += 90
     aanka_shesh()
     ek_pash = True
     box_shuru()
+    # service road-er chhoto traffic (shudhu dekhano, chola-fera somoy dhore)
+    for i in range(8):
+        dik = -1 if i % 2 == 0 else 1
+        goti = 120 + 25 * (i % 3)
+        ly = (i * 523 + dik * goti * level_somoy) % 4400 - 200
+        if not dekha_jay(ly, 1800, 300):
+            continue
+        lx = dik * (S_IN + LANE_CHORA * (0.5 + (i // 2) % 3))
+        rong = [(0.85, 0.12, 0.15), (0.95, 0.95, 0.95), (0.10, 0.45, 0.80), (0.15, 0.55, 0.25)][i % 4]
+        if i % 4 == 3:                                   # CNG (sobuj)
+            box(lx, ly, 22, 36, 60, 40, rong)
+            box(lx, ly, 46, 38, 62, 6, (0.20, 0.20, 0.20))
+        else:                                            # car
+            box(lx, ly, 16, 60, 120, 24, rong)
+            box(lx, ly - 6, 36, 52, 62, 18, (0.30, 0.38, 0.45))
+    # sobuj fali-te gach + street light
+    y = math.floor(shuru / 240) * 240
+    while y < shesh:
+        if dekha_jay(y, 2000, 300):
+            # median-e uchu dui-hater street light
+            box(0, y + 120, 85, 5, 5, 170, (0.70, 0.70, 0.70))
+            box(0, y + 120, 168, 80, 4, 4, (0.65, 0.65, 0.65))
+            for dik in (-1, 1):
+                box(dik * 42, y + 120, 165, 14, 8, 4, (1.0, 0.95, 0.75))
+            for dik in (-1, 1):
+                fx = dik * (HALF + FUTPATH_CHORA / 2)
+                box(fx, y, 70, 4, 4, 140, (0.70, 0.70, 0.70))
+                box(fx + dik * 16, y, 138, 32, 4, 4, (0.65, 0.65, 0.65))
+                box(fx + dik * 30, y, 135, 12, 8, 4, (1.0, 0.95, 0.75))
+                if y < gari_y + 1200:
+                    box(fx, y + 120, 18, 10, 10, 36, (0.45, 0.32, 0.20))
+                    box(fx, y + 120, 50, 34, 34, 34, (0.24, 0.50, 0.22))
+        y += 240
     # kashful khaler opar-e
     y = math.floor(shuru / 80) * 80
     while y < min(shesh, gari_y + 1000):
         n = int(y / 80)
         for dik in (-1, 1):
-            fx = dik * (FUTPATH_X + 40 + KHAL + 80 + (n * 13) % 40)
+            fx = dik * (H_OUT + KHAL + 80 + (n * 13) % 40)
             box(fx, y, 10, 16, 16, 20, (0.55, 0.62, 0.38))
             box(fx, y, 24, 14, 14, 8, (0.95, 0.95, 0.92))
         y += 80
@@ -2069,22 +2945,48 @@ def purbachal_pash_aanko():
     while y < RASTA_LOMBA:
         if dekha_jay(y, 2000, 300):
             for dik in (-1, 1):
-                mx = dik * (FUTPATH_X + 40 + KHAL / 2)
-                box(mx, y, 18, KHAL + 20, 40, 4, (0.90, 0.90, 0.88))            # pul-er pat
+                mx = dik * (H_OUT + KHAL / 2)
+                box(mx, y, 8, KHAL + 20, 40, 4, (0.90, 0.90, 0.88))            # pul-er pat
                 for t in range(-3, 4):
                     h = 22 + 14 * math.cos(t / 3.5 * 1.57)
                     box(mx + t * KHAL / 7.5, y - 20, h, KHAL / 7, 3, 6, (0.96, 0.96, 0.95))  # arch
         y += 700
-    # divider-e uchu street light
-    y = math.floor(shuru / 240) * 240
-    while y < shesh:
-        if dekha_jay(y, 2000, 300):
-            for dik in (-1, 1):
-                lx = dik * (DIVIDER + 6)
-                box(lx, y + 120, 70, 4, 4, 140, (0.70, 0.70, 0.70))               # street light
-                box(lx - dik * 18, y + 120, 138, 36, 4, 4, (0.65, 0.65, 0.65))
-                box(lx - dik * 34, y + 120, 135, 12, 8, 4, (1.0, 0.95, 0.75))
-        y += 240
+    # rastar upor foot overbridge (asol chhobi dekhe): rupali steel, protita rastar (service,
+    # main, main, service) upor ekta kore nichu arch (bowstring) span, majhe majhe khaRa
+    # danda; median ar sobuj fali-te V-moto pillar; dui mathay rastar pashapashi siri.
+    for fy in (700.0, 3450.0):
+        if not dekha_jay(fy, 2400, 300):
+            continue
+        RUPA = (0.78, 0.80, 0.82)
+        GHOR = (0.62, 0.64, 0.66)
+        DZ = 190
+        w = S_OUT
+        box(0, fy, DZ, 2 * w, 34, 8, (0.86, 0.86, 0.84), True)              # deck
+        for side in (-1, 1):
+            box(0, fy + side * 17, DZ + 14, 2 * w, 3, 4, RUPA)                # railing-er upor-er rel
+        thaam = (-w, -(HALF + FUTPATH_CHORA / 2), 0.0, HALF + FUTPATH_CHORA / 2, w)
+        for j in range(4):                                                   # 4 ta arch span
+            xa, xb = thaam[j], thaam[j + 1]
+            n = 8
+            for i in range(n):
+                t0, t1 = i / n, (i + 1) / n
+                xm = xa + (xb - xa) * (t0 + t1) / 2
+                h = DZ + 22 + 60 * math.sin(math.pi * (t0 + t1) / 2)
+                for side in (-1, 1):
+                    box(xm, fy + side * 17, h, (xb - xa) / n + 3, 5, 6, RUPA)  # arch-er rel
+                    box(xa + (xb - xa) * t1, fy + side * 17, (DZ + h) / 2, 3, 3, h - DZ, GHOR)  # khaRa danda
+        for x in thaam[1:4]:                                                 # V pillar
+            for k in (-1, 1):
+                box(x + k * 10, fy, DZ / 2, 9, 12, DZ, (0.80, 0.80, 0.78))
+            box(x, fy, DZ - 8, 40, 30, 10, (0.80, 0.80, 0.78))
+        for dik in (-1, 1):                                                  # siri (rastar pashapashi)
+            sx = dik * (w + 22)
+            box(sx, fy, DZ, 44, 40, 8, (0.86, 0.86, 0.84))                    # landing
+            for st in range(10):
+                z = DZ - (st + 1) * DZ / 10
+                box(sx, fy + 30 + st * 22, z + 4, 40, 22, 8, (0.84, 0.84, 0.82))
+            box(sx + dik * 22, fy + 120, DZ / 2 + 10, 3, 260, 4, RUPA)       # siri-r railing
+            box(sx, fy + 250, DZ / 2, 12, 12, DZ, (0.80, 0.80, 0.78))         # siri-r khuti
     # dure Purbachal-er building
     for (bx, by, bu) in ((-2300, 900, 320), (-2050, 1500, 260), (-2500, 2300, 420),
                          (2200, 1200, 300), (2450, 2000, 380), (2100, 2800, 340)):
@@ -2092,6 +2994,107 @@ def purbachal_pash_aanko():
             box(bx, by, bu / 2, 140, 140, bu, (0.80, 0.80, 0.78))
     box_shesh()
     ek_pash = False
+
+
+# Local Bazaar (level 2): futpath-er bairer dhare sobji ar macher dokan (asol kancha bazar-er
+# chhobi dekhe): bansh/kather choki, upore tirpal (nil/kamla), chokite rongin sobji-r stup
+# (tomato lal, alu badami, lau/shak sobuj, begun beguni, gajor kamla, morich), niche bansher
+# jhuri. Macher dokan-e kolapata-r upor ruplali thala-y mach (ilish, rui), bilai-er moto boshe
+# thaka bikreta, boti, nil balti. Kache kichu kretao dariye.
+SOBJI_RONG = [(0.85, 0.12, 0.10), (0.62, 0.45, 0.25), (0.30, 0.62, 0.22), (0.42, 0.16, 0.45),
+              (0.95, 0.50, 0.12), (0.18, 0.48, 0.14), (0.88, 0.80, 0.30), (0.95, 0.95, 0.88)]
+TIRPAL_RONG = [(0.15, 0.35, 0.75), (0.90, 0.45, 0.10), (0.20, 0.55, 0.45), (0.70, 0.15, 0.15)]
+_bazar_dokan = None
+
+
+def bazar_dokan_gulo():
+    # (x, y, dhoron, dik, rong-er bij) ekbar-i banao: gach/khuti/station/signal-er gaye na
+    global _bazar_dokan
+    if _bazar_dokan is None:
+        bad = [(y, 150) for y in CHARGE_STATION_Y] + [(800, 130), (1600, 130)] + \
+              [(y - 90, 70) for y in SPEED_BREAKER.get(2, [])]
+        d = []
+        for dik, shuru in ((-1, 190.0), (1, 280.0)):
+            y, k = shuru, 0
+            while y < GATE_Y - 280:
+                if y > 380 and all(abs(y - by) > r for (by, r) in bad):
+                    d.append((dik * (HALF + 44), y, "mach" if k % 3 == 2 else "sobji", dik, k * 7 + (dik > 0)))
+                    k += 1
+                y += 260
+        _bazar_dokan = d
+    return _bazar_dokan
+
+
+def bazar_dokan_aanko():
+    global bostu_y, ek_pash
+    kretar = []
+    ek_pash = True                  # sthir jinish: shudhu camera-r dike-r pash aanko
+    for (x, y, dhoron, dik, bij) in bazar_dokan_gulo():
+        if not dekha_jay(y, 1300, 250):
+            continue
+        bostu_y = y
+        dur = y - gari_y
+        kath = (0.50, 0.34, 0.20)
+        bansh = (0.72, 0.60, 0.35)
+        box_shuru()
+        tr = TIRPAL_RONG[bij % len(TIRPAL_RONG)]
+        if dur > 900:
+            # dure: shudhu choki + tirpal (2 ta box)
+            box(x, y, 9, 32, 110, 18, kath)
+            box(x - dik * 2, y, 66, 40, 122, 6, tr)
+            box_shesh()
+            continue
+        box(x, y, 12, 32, 110, 5, kath)                              # choki
+        if dur < 450:
+            for (lx, ly) in ((-12, -48), (12, -48), (-12, 48), (12, 48)):
+                box(x + lx, y + ly, 5, 3, 3, 10, kath)
+        for ly in (-54, 54):                                         # samner bansher khuti
+            box(x - dik * 16, y + ly, 32, 2.5, 2.5, 64, bansh)
+            box(x + dik * 16, y + ly, 36, 2.5, 2.5, 72, bansh)
+        box(x - dik * 2, y, 68, 40, 122, 2, tr)                      # tirpal (chhaoni)
+        box(x - dik * 21, y, 63, 2, 122, 10, (tr[0] * 0.8, tr[1] * 0.8, tr[2] * 0.8))   # jhule thaka dhar
+        if dur > 550:
+            for i in range(3):                                       # majh-dure: 3 ta rongin stup
+                box(x, y - 36 + i * 36, 19, 26, 26, 8, SOBJI_RONG[(bij + i * 3) % len(SOBJI_RONG)]
+                    if dhoron == "sobji" else (0.78, 0.80, 0.84))
+        else:
+            if dhoron == "sobji":
+                for i in range(6):
+                    r = SOBJI_RONG[(bij + i * 3) % len(SOBJI_RONG)]
+                    sy = y - 45 + i * 18
+                    box(x, sy, 18, 24, 15, 6, r)                     # stup
+                    box(x, sy, 22.5, 14, 9, 4, (r[0] * 1.08 if r[0] < 0.9 else r[0], r[1], r[2]))
+                for i in range(3):                                   # niche bansher jhuri
+                    box(x - dik * 24, y - 30 + i * 30, 5, 12, 12, 10, bansh)
+                    box(x - dik * 24, y - 30 + i * 30, 10.5, 9, 9, 2,
+                        SOBJI_RONG[(bij + i) % len(SOBJI_RONG)])
+            else:
+                box(x, y, 15, 30, 100, 1, (0.22, 0.55, 0.20))        # kolapata
+                for i in range(3):
+                    ty = y - 32 + i * 32
+                    box(x, ty, 16.5, 26, 26, 2, (0.74, 0.76, 0.78))  # thala
+                    for j in range(3):                               # mach (shorir + lej)
+                        mr = (0.82, 0.84, 0.88) if (i + j + bij) % 2 else (0.62, 0.48, 0.45)
+                        box(x - 6 + j * 6, ty, 19, 4, 16, 3, mr)
+                        box(x - 6 + j * 6, ty + 9.5, 19, 3, 3, 2.5, (0.45, 0.47, 0.50))
+                box(x, y + 47, 20, 10, 26, 5, (0.80, 0.82, 0.86))   # boro ilish
+                box(x - dik * 22, y + 40, 8, 12, 12, 16, (0.15, 0.40, 0.80))   # nil balti
+                box(x - dik * 22, y + 40, 16.5, 10, 10, 1, (0.55, 0.70, 0.80))  # pani
+                box(x - dik * 14, y - 40, 6, 4, 14, 2, (0.45, 0.30, 0.18))     # boti-r kath
+                box(x - dik * 14, y - 38, 11, 1, 3, 10, (0.70, 0.72, 0.75))    # boti-r dhar
+            # bikreta: chokir pichone boshe ache (lungi, genji, matha)
+            bx = x + dik * 24
+            box(bx, y, 9, 14, 16, 10, (0.30, 0.42, 0.30) if bij % 2 else (0.40, 0.25, 0.20))
+            box(bx, y, 24, 12, 9, 18, (0.92, 0.92, 0.88) if bij % 3 else (0.85, 0.55, 0.20))
+            box(bx, y, 38, 8, 8, 9, (0.55, 0.38, 0.25))
+            box(bx, y, 43, 8.5, 8.5, 2.5, (0.08, 0.08, 0.08))
+        box_shesh()
+        if dur < 380 and bij % 2 == 0:
+            kretar.append((x - dik * 30, y + 25, 90 if dik < 0 else -90, bij))
+    bostu_y = None
+    ek_pash = False
+    for (kx, ky, kon, bij) in kretar:
+        manush_aanko(kx, ky, kon, 0, JAMA_RONG[bij % len(JAMA_RONG)], (0.25, 0.30, 0.45))
 
 
 def pash_aanko():
@@ -2103,6 +3106,12 @@ def pash_aanko():
         shohor_pash_aanko()
         if level == 4:
             shohor_flyover_aanko()          # shudhu Mirpur-e mathar upor diye metro rail
+        elif level == 2:
+            bazar_dokan_aanko()
+        elif level == 6:
+            gulshan_circle_aanko()
+        elif level == 5:
+            cha_dokan_aanko()
 
 
 def khola_rasta():
@@ -2121,12 +3130,13 @@ def rastar_adh():
 # ##############################################################################################
 # FEATURE 1: Rickshaw Driving and Steering                         [Md Asraful Islam Emon]
 #   Keys: W / Up = gas (chepe dhorle goti bare, chhere dileo cholte thake)
-#         S / Down = brake; theme gele dhore rakhle aste aste pichone jay (max 25 km/h)
+#         S / Down = brake; theme gele dhore rakhle aste aste pichone jay (max ~12 km/h)
 #         Space = shokto brake,  A / Left = bame,  D / Right = dane
 #         C = camera bodlao, V = pichone dekho, H = horn, X = cheat (nije chole)
 #   Tin chaka ghore, samner chaka + handle ek sathe ghore; pichon theke camera gari-ke dhore.
 #   Template-e key chhere dewar callback nei - tai chap_somoy() diye bujhi key chepe dhora ache
-#   kina (Windows-er key repeat). A/D chhere dile gari aste aste rastar dike soja hoy.
+#   kina (Windows-er key repeat). A/D chhere dile gari jototuku ghurechilo totuku-i thake
+#   (nije soja hoy na); ek-bar toka = halka ghora, chepe dhorle beshi ghore.
 # ##############################################################################################
 
 CAMERA_DURUTTO = 290     # gari theke pichone koto dure
@@ -2136,12 +3146,14 @@ GARI_MAX_GOTI = 420.0
 GARI_TWARON = 220.0      # W dhore rakhle proti second-e koto goti barbe
 GARI_BRAKE = 380.0       # S dhore rakhle proti second-e koto goti kombe
 GARI_GHARSHON = 6.0      # kichu na chaple khub dhire goti kome (cruise-er moto chole)
-PICHONE_SORBOCHCHO = 150.0   # pichone jaoar sorbochcho goti (25 km/h)
+PICHONE_SORBOCHCHO = 150.0   # pichone jaoar sorbochcho goti (~12 km/h)
 PICHONE_TWARON = 130.0       # S/nicher arrow dhore rakhle pichone koto druto goti barbe
 JOR_BRAKE = 900.0            # Space: shokto brake
 GARI_GHURNI_MAX = 32.0   # samner chaka sorbochcho koto degree ghurbe
-GARI_GHURNI_GOTI = 110.0  # A/D dhorle chaka proti second-e koto degree ghore (mosrin)
-GARI_GHURNI_FERA = 110.0  # chere dile chaka proti second-e koto degree majhe fire
+GARI_GHURNI_GOTI = 95.0   # A/D dhorle chaka proti second-e koto degree ghore (mosrin)
+GARI_GHURNI_FERA = 170.0  # chere dile chaka proti second-e koto degree majhe fire (druto thame)
+GARI_TOKA_GHURNI = 0.5    # ek-bar halka chap (toka) dile chaka sorbochcho-r ordhek ghore;
+                          # chepe dhorle (key repeat ashle) puro ghore -> lane-e mapa ghora jay
 # GLUT-e key chhere dewar khobor (key up) template-e nei. Tai:
 # prothom chap -> 0.5s dhore dhori key chepe ache (Windows key repeat shuru hote ~0.5s lage),
 # tarpor repeat ashle protibar 0.12s barai. Chhere dile 0.12s por thame.
@@ -2156,6 +3168,7 @@ gas_baki = 0.0           # W chepe ache dhora hobe aro koto second
 brake_baki = 0.0         # S chepe ache dhora hobe aro koto second
 ghuri_baki = 0.0         # A/D chepe ache dhora hobe aro koto second
 ghuri_dik = 0            # +1 = bam, -1 = dan
+ghuri_dhora = False      # A/D ki chepe dhora (repeat eseche) naki shudhu ek-bar toka
 shesh_chap = {}          # kon key shesh kobe chapa hoyechilo (repeat bojhar jonno)
 camera_dik = 0.0         # camera-r kon (gari-r kon-ke dhire dhire dhore)
 gari_dik = 0.0           # 0 = +Y dike mukh, bam dike barle positive
@@ -2172,7 +3185,7 @@ def rasta_seema():
         return k - GRAM_HALF + 24, k + GRAM_HALF - 24
     if khola_rasta():
         return -HALF + 28, HALF - 28
-    if level == 7 and U_SHURU - 30 < gari_y < U_LOOP + U_BAHU + 40:
+    if level == 7 and U_SHURU - 30 < gari_y < U_LOOP + 40:
         # Badda-r U-loop-er ramp divider-er gaye: rickshaw tar bam pashe thake
         return -HALF + 28, -U_BAIRE - GARI_ADH_CHORA - 4
     return -HALF + 28, -DIVIDER - 26
@@ -2187,10 +3200,10 @@ def chaka_aanko(ghurni_shohoj):
     ghorao(90, 0, 1, 0)
     sorao(0, 0, -1.8)
     rong_dao(0.08, 0.08, 0.08)
-    nol_aanko(CHAKA_BASHARDHO, CHAKA_BASHARDHO, 3.6, 18, 1)      # tyre
+    nol_aanko(CHAKA_BASHARDHO, CHAKA_BASHARDHO, 3.6, 24, 1)      # tyre
     rong_dao(0.78, 0.78, 0.80)
     sorao(0, 0, -0.3)
-    nol_aanko(CHAKA_BASHARDHO - 2.5, CHAKA_BASHARDHO - 2.5, 4.2, 14, 1)  # rim
+    nol_aanko(CHAKA_BASHARDHO - 2.5, CHAKA_BASHARDHO - 2.5, 4.2, 20, 1)  # rim
     mat_chharo()
     # spoke (patla) + majher hub
     rong_dao(0.85, 0.85, 0.85)
@@ -2242,7 +3255,22 @@ def led_khara(x, y, z1, z2, dhap=6, shuru=0):
     aanka_shesh()
 
 
+def raat_alo_aanko():
+    # raate rickshaw-er headlight rastay holdete alo fele (ekta chhoto trapezium, tint chara)
+    if not raat() or gari_z > 5:
+        return
+    dx, dy = samner_dik(gari_dik)
+    px, py = -dy, dx
+    z = 1.8 + gari_jomi_z()
+    glColor3f(0.55, 0.52, 0.34)
+    aanka_shuru(GL_QUADS)
+    for (d, w) in ((40, 14), (40, -14), (330, -80), (330, 80)):
+        bindu(gari_x + dx * d + px * w, gari_y + dy * d + py * w, z)
+    aanka_shesh()
+
+
 def rickshaw_aanko():
+    raat_alo_aanko()
     mat_dhoro()
     # kancha rastay jhakuni: goti onujayi upor-niche + ektu dol khay
     jhakuni = 0.0
@@ -2251,9 +3279,14 @@ def rickshaw_aanko():
         jor = min(1.0, gari_goti / 250.0)
         jhakuni = (math.sin(gari_y * 0.11) + 0.5 * math.sin(gari_y * 0.37)) * 1.8 * jor
         dol = math.sin(gari_y * 0.07) * 2.5 * jor
-    sorao(gari_x, gari_y, (CHAKA_BASHARDHO + ulta_uchu()) * GARI_MAP + jhakuni + gari_uthano + gari_z)
+    sorao(gari_x, gari_y, (CHAKA_BASHARDHO + ulta_uchu()) * GARI_MAP + jhakuni + gari_uthano + gari_z
+          + gari_jomi_z() + bump_uchu())
     ghorao(gari_dik, 0, 0, 1)
-    ghorao(dol, 0, 1, 0)
+    # bak nile jore cholle rickshaw baire-r dike ektu kat hoy (asol tin-chakar moto)
+    kat = 0.0
+    if gari_z < 1 and ulta_baki <= 0:
+        kat = gari_ghurni / 27.0 * min(1.0, abs(gari_goti) / 320.0) * 7.0
+    ghorao(dol + kat, 0, 1, 0)
     ghorao(ulta_kon(), 0, 1, 0)                         # feature 8: ulte jaoa
     ghorao(police_dol(), 0, 1, 0)                       # feature 5: police dhore ultate chay
     if ura_obostha == "uthche":
@@ -2384,6 +3417,7 @@ def rickshaw_aanko():
     mat_chharo()
 
     pakha_aanko()            # feature 3
+    agun_dhakka_aanko()      # feature 3: urle nicher rocket-er agun (thrust)
     bidyut_gari_aanko()      # feature 9
     jatri_bosha_aanko()      # feature 6: jatri pichoner seat-e
 
@@ -2658,7 +3692,7 @@ def auto_chalao(dt):
 
 def gari_update(dt):
     global gari_x, gari_y, gari_dik, gari_goti, gari_ghurni, chaka_ghurni, gari_z
-    global gas_baki, brake_baki, ghuri_baki, jor_brake_baki
+    global gas_baki, brake_baki, ghuri_baki, jor_brake_baki, ghuri_dhora
 
     if gari_atka():
         # charge / ulte jaoa / shock: chalok kichu korte pare na, gari theme jay
@@ -2669,9 +3703,10 @@ def gari_update(dt):
     if ure_ache():
         sorbochcho = GARI_MAX_GOTI                 # akashe rasta kharap na
     elif battery <= 0:
-        sorbochcho = 90.0                          # battery shesh: pedal mere dhire dhire (~15 km/h)
-    if ura_obostha == "urche":
-        # feature 3: akashe W = upore utho, S = niche namo (goti ek-i thake)
+        sorbochcho = 90.0                          # battery shesh: pedal mere dhire dhire (~8 km/h)
+    if ura_obostha == "urche" or (ura_obostha == "uthche" and pakha > 0.5):
+        # feature 3: akashe W = upore utho, S = niche namo (goti ek-i thake).
+        # Takeoff-er somoy-o W dhorle aro upore othe (samner uchu tar-er upor diye jete)
         gari_goti = max(gari_goti, 220.0)
         if gas_baki > 0:
             gari_z = min(URA_SORBOCHCHO, gari_z + URA_OTHA * dt)
@@ -2714,7 +3749,7 @@ def gari_update(dt):
         auto_chalao(dt)
     # samner chaka: A/D dhore thakle mosrin bhabe ghore, chhere dile mosrin bhabe majhe ashe
     elif ghuri_baki > 0:
-        lokkho = ghuri_dik * GARI_GHURNI_MAX
+        lokkho = ghuri_dik * GARI_GHURNI_MAX * (1.0 if ghuri_dhora else GARI_TOKA_GHURNI)
         if gari_ghurni < lokkho:
             gari_ghurni = min(lokkho, gari_ghurni + GARI_GHURNI_GOTI * dt)
         else:
@@ -2730,19 +3765,24 @@ def gari_update(dt):
     ghurar_shokti = max(-1.0, min(1.0, gari_goti / 70.0))   # pichone gele ulto dike ghore (asol gari-r moto)
     ghurar_shokti *= 1.0 - 0.4 * min(1.0, abs(gari_goti) / GARI_MAX_GOTI)
     gari_dik += gari_ghurni * 1.4 * ghurar_shokti * dt
-    # A/D chhere dile gari aste aste rastar dike soja hoye jay (lane bodle soja chola sohoj);
-    # puro ghure ulta dike chalale (U-turn) eta kaj kore na
-    if ghuri_baki <= 0 and not auto_chalano and abs(gari_goti) > 20 and not gari_atka():
-        tofat = ((gari_dik - rastar_dik(gari_y) + 180.0) % 360.0) - 180.0
-        if abs(tofat) < 35:
-            gari_dik -= tofat * min(1.0, 1.5 * dt)
+    # A/D chhere dile gari jototuku ghurechilo totuku-i thake (nije soja hoy na);
+    # shudhu samner chaka mosrin bhabe majhe fire ashe. Soja korte ulta dike ektu chaplei hoy.
 
     dx, dy = samner_dik(gari_dik)
+    ager_y = gari_y
     gari_x += dx * gari_goti * dt
     gari_y += dy * gari_goti * dt
+    speed_breaker_update(ager_y, dt)
 
     # rasta-r bhitore rakha
     bam_seema, dan_seema = rasta_seema()
+    pash_gati = dx * gari_goti                     # x dike kon dike jacchi
+    if (gari_x < bam_seema and pash_gati < 0) or (gari_x > dan_seema and pash_gati > 0):
+        # deyal/kinare ghsa: gari kinar dhore pichle jay, mukh aste aste rastar dike ghure
+        # (shudhu kinare thekle; chhere dile nije soja hoy na)
+        tofat = ((gari_dik - rastar_dik(gari_y) + 180.0) % 360.0) - 180.0
+        if abs(tofat) < 90:
+            gari_dik -= tofat * min(1.0, 3.0 * dt)
     gari_x = max(bam_seema, min(dan_seema, gari_x))
     gari_y = max(20.0, min(RASTA_LOMBA - 20.0, gari_y))
 
@@ -2763,7 +3803,7 @@ def chap_somoy(nam):
 def chalano_key(key):
     # feature 1: W/Up = gas, S/Down = brake (theme gele pichone), Space = shokto brake,
     # A/D = ghora; X = cheat (nije chole)
-    global gas_baki, brake_baki, ghuri_baki, ghuri_dik, jor_brake_baki, auto_chalano
+    global gas_baki, brake_baki, ghuri_baki, ghuri_dik, jor_brake_baki, auto_chalano, ghuri_dhora
     if key in (b'x', b'X'):
         auto_chalano = not auto_chalano
         khobor_dao("Cheat: auto chalano " + ("CHALU" if auto_chalano else "BONDHO"), 2.0)
@@ -2778,10 +3818,12 @@ def chalano_key(key):
         gas_baki = brake_baki = 0.0
     elif key in (b'a', b'A'):
         ghuri_baki = chap_somoy("a")
+        ghuri_dhora = ghuri_dik == 1 and ghuri_baki == CHAP_REPEAT
         ghuri_dik = 1
         police_jhakuni(1)                            # feature 5: police dhorle jhakuni
     elif key in (b'd', b'D'):
         ghuri_baki = chap_somoy("d")
+        ghuri_dhora = ghuri_dik == -1 and ghuri_baki == CHAP_REPEAT
         ghuri_dik = -1
         police_jhakuni(-1)
 
@@ -2818,12 +3860,19 @@ camera_dhoron = 0
 pichone_baki = 0.0
 cam_maan = [340.0, 150.0, 320.0, 30.0]     # ekhonkar camera-r maan (mosrin bodlay)
 cam_gari_x = 0.0           # camera je x-ke dhore (gari-r x-er mosrin rup)
+cam_agam = 0.0             # bak nile camera ektu age-i shei dike takay (degree, mosrin)
+cam_fov = float(fovY)      # jore chalale drishti ektu choora hoy (gotir anubhuti)
 
 
 def camera_update(dt):
-    global camera_dik, cam_gari_x
+    global camera_dik, cam_gari_x, cam_agam, cam_fov
     # camera-r kon gari-r kon-er dike mosrin bhabe jay
     camera_dik += (gari_dik - camera_dik) * min(1.0, 6.0 * dt)
+    # look-ahead: chaka jedike ghurano, camera-r chokh age-i ektu shei dike (bak dekha jay)
+    agam_lokkho = gari_ghurni * 0.45 * min(1.0, abs(gari_goti) / 150.0) if gari_goti > 0 else 0.0
+    cam_agam += (agam_lokkho - cam_agam) * min(1.0, 3.0 * dt)
+    fov_lokkho = fovY + 7.0 * min(1.0, max(0.0, gari_goti) / GARI_MAX_GOTI) ** 1.5
+    cam_fov += (fov_lokkho - cam_fov) * min(1.0, 2.0 * dt)
     # pash-e sorle camera ektu dhire dhore (jhakuni lage na)
     if abs(gari_x - cam_gari_x) > 300:
         cam_gari_x = gari_x
@@ -2838,10 +3887,10 @@ def camera_update(dt):
 
 
 def camera_thik_koro():
-    global cam_x, cam_y, cam_dekha
+    global cam_x, cam_y, cam_dekha, loc_cam, cam_pichone
     glMatrixMode(GL_PROJECTION)
     glLoadIdentity()
-    gluPerspective(fovY, JANALA_W / JANALA_H, 1, 7000)
+    gluPerspective(cam_fov, JANALA_W / JANALA_H, 3, 7000)      # near 3: depth-e dur-er dag (lane) jhilik kore na
     glMatrixMode(GL_MODELVIEW)
     glLoadIdentity()
 
@@ -2860,15 +3909,28 @@ def camera_thik_koro():
         ex = max(m - a, min(m + a, ex))
     ez = uchu + gari_z * 0.9
     takano_z += gari_z * 0.9
+    if level == 9:
+        # 300 Feet-er underpass: camera-o rastar sathe neme jay / uthe
+        mati_bhag = 1.0 - urar_bhag()            # urle camera ar dhal-e name na
+        ez -= (j_dhal(ey) * 0.5 + j_dhal(gari_y) * 0.5) * mati_bhag
+        takano_z -= j_dhal(gari_y + dy * samne) * mati_bhag
+        # roundabout ring-er niche camera ring-er chhad fure upore jabe na
+        if math.hypot(ex, ey - J_Y) < J_RING[1] + 30 and j_dhal(ey) * mati_bhag > 100:
+            ez = min(ez, -45.0)
     if kapuni_baki > 0:
         # dhakka lagle porda kape
         jor = 6.0 * kapuni_baki
         ex += random.uniform(-jor, jor)
         ez += random.uniform(-jor, jor)
     cam_x, cam_y = ex, ey
+    if camera_dhoron == 0 and pichone_baki <= 0 and abs(cam_agam) > 0.05:
+        dx, dy = samner_dik(kon + cam_agam)          # bak-er dike age takano
     tx = gx + dx * samne
     ty = gari_y + dy * samne
     cam_dekha = (ex, ey, ez, tx, ty, takano_z)
+    cam_pichone = ty < ey                  # V chepe pichone dekhchi
+    loc_cam = (ex, ey, ez)                 # jogot-e camera (push/translate-er sathe local hoy)
+    LOC_STACK.clear()
     gluLookAt(ex, ey, ez, tx, ty, takano_z, 0, 0, 1)
 
 
@@ -2894,9 +3956,11 @@ def station_gulo():
     if level == 3:
         return [1350.0, 2150.0, 3450.0]
     if level == 7:
-        return [1150.0, 2700.0, 3450.0]
+        return [500.0, 2700.0, 3450.0]       # 1150-e chhilo; BRAC gate dheke dito
     if level == 8:
         return [1400.0, 2250.0, 3450.0]
+    if level == 9:
+        return [650.0, 3400.0, 3750.0]       # underpass-er dhal/gorto-r baire
     return CHARGE_STATION_Y
 
 
@@ -2937,12 +4001,88 @@ def charge_shuru():
         khobor_dao("Battery puro bhora ache", 1.5)
         return
     charge_obostha = "lagano"
-    charge_baki = 0.4
+    charge_baki = CABLE_SOMOY
     charge_station = sy
     khobor_dao("Oboidho line theke charge nicche, ashpashe load-shedding!", 1.8)
 
 
 charge_abar_na = False      # cable khulle zone theke na beriye abar nije lagbe na
+CABLE_SOMOY = 0.9           # cable box theke beriye rickshaw-e giye lagte koto somoy
+charge_lekha_ghori = 0.0    # "AMAR CHARGE..." lekha abar kokhon bhasbe
+
+
+def load_shedding(y):
+    # amar oboidho charge-er jonno ashpasher elakay current nai (raate janala/batti nebha)
+    return charge_obostha == "charge" and charge_station is not None and abs(y - charge_station) < 1300
+
+
+def charge_shajano_aanko(x, sy):
+    # feature 2-er shundor animation: (1) cable box theke beriye dhire dhire rickshaw-e giye lage,
+    # (2) cable-er gaye bidyut-er jhilik, (3) rickshaw-er upore 3D battery bar sobuj ghore bhore,
+    # (4) charger box-er charpashe nil alo kape.
+    t = time.time()
+    ax, ay, az = x + 24, sy, 72
+    bx, by, bz = gari_x - 7, gari_y - 6, 60 * GARI_MAP + gari_z
+    f = 1.0
+    if charge_obostha == "lagano":
+        f = max(0.0, min(1.0, 1.0 - charge_baki / CABLE_SOMOY))
+        f = f * f * (3 - 2 * f)
+    px, py, pz = ax + (bx - ax) * f, ay + (by - ay) * f, az + (bz - az) * f
+    aanka_shuru(GL_QUADS)
+    # jhule thaka mota kalo cable (8 tukra, majhkhane jhule)
+    n = 8
+    ag = (ax, ay, az)
+    rong_dao(0.06, 0.06, 0.07)
+    for i in range(1, n + 1):
+        u = i / float(n)
+        cx = ax + (px - ax) * u
+        cy = ay + (py - ay) * u
+        cz = az + (pz - az) * u - math.sin(math.pi * u) * 22 * f
+        fita(ag[0], ag[1], ag[2], cx, cy, cz, 1.4)
+        ag = (cx, cy, cz)
+    aanka_shesh()
+    box_shuru()
+    box(px, py, pz, 4, 7, 4, (0.85, 0.12, 0.10))                # plug (lal)
+    if charge_obostha == "charge":
+        # cable-er gaye choto jhilik dana cable bey chole (box theke gari-r dike)
+        for k in range(3):
+            u = ((t * 1.6 + k / 3.0) % 1.0)
+            cx = ax + (px - ax) * u
+            cy = ay + (py - ay) * u
+            cz = az + (pz - az) * u - math.sin(math.pi * u) * 22 + 1.5
+            box(cx, cy, cz, 3.2, 3.2, 3.2, (1.0, 1.0, 0.6), True)
+        # charger box-er charpashe kapa nil alo
+        k = 30 + 6 * math.sin(t * 8)
+        box(ax - 7, ay, az, 1, k, k * 1.15, (0.55, 0.85, 1.0), True)
+        # 3D battery bar: kalo frame + 10 ghor; bhora ghor sobuj, ekhon jeta bhorche seta kape
+        zb = 64 + gari_z + gari_jomi_z() + 50 * GARI_MAP
+        gx = gari_x
+        box(gx, gari_y, zb, 58, 3, 16, (0.10, 0.10, 0.12))
+        box(gx + 31, gari_y, zb, 4, 3, 7, (0.10, 0.10, 0.12))         # battery-r matha
+        bhora = int(battery / 10.0)
+        for i in range(10):
+            cx = gx - 24.3 + i * 5.4
+            if i < bhora:
+                g = (0.15, 0.95, 0.30) if battery < 100 or i < 9 else (0.2, 1.0, 0.4)
+            elif i == bhora:
+                g = (0.15, 0.95, 0.30) if int(t * 4) % 2 == 0 else (0.05, 0.30, 0.10)
+            else:
+                g = (0.05, 0.22, 0.08)
+            box(cx, gari_y - 1.8, zb, 4.4, 1, 11, g, True)
+    box_shesh()
+
+
+def charge_lekha_update(dt):
+    # charge cholar somoy majhe majhe upore bhese uthe: "AMAR CHARGE, APNAR ELAKAR LOADSHEDDING"
+    global charge_lekha_ghori
+    if charge_obostha != "charge":
+        charge_lekha_ghori = 0.0
+        return
+    charge_lekha_ghori -= dt
+    if charge_lekha_ghori <= 0:
+        charge_lekha_ghori = 2.6
+        bhasao("AMAR CHARGE,", gari_x + 95, gari_y - 10, 128, 2.5, (0.35, 1.0, 0.45), 1.6)
+        bhasao("APNAR ELAKAR LOADSHEDDING!", gari_x + 95, gari_y - 10, 112, 2.5, (1.0, 0.85, 0.15), 1.6)
 
 
 def charge_thamao():
@@ -2988,7 +4128,7 @@ def battery_update(dt):
         battery = max(0.0, battery - BATTERY_URA * dt)
     else:
         age = battery
-        battery = max(0.0, battery - gari_goti * dt * BATTERY_KHOROCH)
+        battery = max(0.0, battery - gari_goti * dt * BATTERY_KHOROCH * din_kothin(0.10, 1.3))
         if age > 20 >= battery:
             khobor_dao("Battery 20%! Samner oboidho charging point-e thamun", 2.5)
         elif age > 0 >= battery:
@@ -3043,6 +4183,8 @@ def charge_station_aanko():
         aanka_shesh()
         # charge hocche: box theke gari-r chhad porjonto aka-baka bidyut-er jhilik + phuliki
         if charge_station == sy and charge_obostha in ("lagano", "charge"):
+            charge_shajano_aanko(x, sy)
+        if charge_station == sy and charge_obostha == "charge":
             ax, ay, az = x + 24, sy, 78
             bx, by, bz = gari_x - 6, gari_y - 8, 84 * GARI_MAP + gari_z
             aanka_shuru(GL_QUADS)
@@ -3106,7 +4248,10 @@ def ura_shuru():
         khobor_dao("Urte holo battery 35% lagbe", 1.5)
         return
     if gari_goti < 180:
-        khobor_dao("Urte holo aro jore chalan (30 km/h+)", 1.5)
+        khobor_dao("Urte holo aro jore chalan (15 km/h+)", 1.5)
+        return
+    if ring_er_niche(gari_x, gari_y):
+        khobor_dao("Ring-er niche theke ura jay na! Age underpass theke ber hon", 1.8)
         return
     ura_obostha = "uthche"
     khobor_dao("TAKEOFF! Tesla urche!", 1.8)
@@ -3119,7 +4264,7 @@ def ura_update(dt):
         return
     if ura_obostha == "uthche":
         pakha = min(1.0, pakha + dt * 1.6)
-        if pakha > 0.5:
+        if pakha > 0.5 and gari_z < URA_UCHU:
             gari_z = min(URA_UCHU, gari_z + 130 * dt)
         if gari_z >= URA_UCHU:
             ura_obostha = "urche"
@@ -3128,7 +4273,10 @@ def ura_update(dt):
             ura_obostha = "namche"
             khobor_dao("Battery kom! Joruri landing", 1.8)
     elif ura_obostha == "namche":
-        gari_z = max(0.0, gari_z - 150 * dt)
+        nimno = 0.0
+        if level == 9 and j_dhal(gari_y) > 30 and math.hypot(gari_x, gari_y - J_Y) < J_RING[1] + 120:
+            nimno = 70.0                       # ring-er upore: ring periye tarpor namo (ring fure na)
+        gari_z = max(nimno, gari_z - 150 * dt)
         if gari_z < 60:
             pakha = max(0.0, pakha - dt * 1.2)
         if gari_z <= 0:
@@ -3159,12 +4307,77 @@ def pakha_aanko():
         sorao(s * 20, -50, 32)
         ghorao(90, 1, 0, 0)
         rong_dao(0.35, 0.35, 0.38)
-        nol_aanko(6 * pakha, 7 * pakha, 14, 10, 1)
+        nol_aanko(6 * pakha, 7 * pakha, 14, 16, 1)
         mat_chharo()
         if ura_obostha in ("uthche", "urche"):
             lomba = 14 + random.uniform(0, 12)
             box(s * 20, -64 - lomba / 2, 32, 7, lomba, 7, (1.0, 0.55, 0.05), True)
             box(s * 20, -64 - lomba / 4, 32, 4, lomba / 2, 4, (1.0, 0.95, 0.4), True)
+
+
+def agun_jibh(x, y, kon_x, kon_y, r, lomba, rong):
+    # ekta agun-er jibh: nozzle theke niche-r dike chokha cone (gluCylinder, template-er)
+    mat_dhoro()
+    sorao(x, y, 0)
+    ghorao(180 + kon_x, 1, 0, 0)
+    ghorao(kon_y, 0, 1, 0)
+    glColor3f(*rong)                       # agun: bikel/raate-o ujjol (tint chara)
+    nol_aanko(r, 0.0, lomba, 8, 1)
+    mat_chharo()
+
+
+def agun_dhakka_aanko():
+    # Rickshaw urle (feature 3) nicher dui nozzle theke rocket-er moto agun:
+    # majhe sada-holud lomba jibh, chardike komola, baire lal chhoto jibh; protita frame-e kape.
+    if ura_obostha not in ("uthche", "urche", "namche") or gari_z < 1:
+        return
+    jor = 1.0
+    if ura_obostha == "uthche":
+        jor = 1.7                         # takeoff-e shobcheye jore
+    elif ura_obostha == "namche":
+        jor = 0.75
+    t = time.time()
+    for nx in (-15, 15):
+        mat_dhoro()
+        sorao(nx, 2, -4)
+        # nozzle (kalo-dhusor chhoto nol)
+        glColor3f(0.22, 0.22, 0.25)
+        mat_dhoro()
+        sorao(0, 0, -3)
+        nol_aanko(9.0, 7.0, 6, 12, 1)
+        mat_chharo()
+        sorao(0, 0, -3)
+        kap = 0.85 + 0.3 * random.random()
+        L = 75 * jor * kap
+        agun_jibh(0, 0, 0, 0, 6.5, L * 1.15, (1.0, 0.97, 0.80))                   # majh: sada-holud
+        for i in range(4):
+            a = i * 90 + t * 260
+            dx, dy = math.cos(math.radians(a)), math.sin(math.radians(a))
+            agun_jibh(dx * 3.5, dy * 3.5, -dy * 9, dx * 9, 5.0,
+                      L * (0.70 + 0.2 * math.sin(t * 23 + i)), (1.0, 0.55, 0.08))    # komola
+        for i in range(5):
+            a = i * 72 + 36 - t * 190
+            dx, dy = math.cos(math.radians(a)), math.sin(math.radians(a))
+            agun_jibh(dx * 6.5, dy * 6.5, -dy * 20, dx * 20, 4.2,
+                      L * (0.38 + 0.15 * math.sin(t * 31 + i * 2)), (0.92, 0.18, 0.05))   # baire lal
+        # phuliki (ujjol chhoto kona) niche pore
+        box_shuru()
+        for i in range(3):
+            fz = -(L * 0.6 + ((t * 300 + i * 37 + nx * 3) % (L * 0.9)))
+            box(random.uniform(-10, 10), random.uniform(-10, 10), fz, 3.0, 3.0, 3.0, (1.0, 0.92, 0.45), True)
+        box_shesh()
+        mat_chharo()
+    # takeoff / landing-er shomoy matir kache ele dhoa (dhusor box chhoriye pore)
+    if gari_z < 70 and ura_obostha in ("uthche", "namche"):
+        nich = -(CHAKA_BASHARDHO + gari_z / GARI_MAP)       # local-e mati koto niche
+        box_shuru()
+        for i in range(7):
+            a = math.radians(i * 51 + t * 40)
+            dur = 26 + (t * 60 + i * 13) % 30
+            sz = 10 + (dur - 26) * 0.6
+            g = 0.55 + 0.05 * (i % 3)
+            box(math.cos(a) * dur, math.sin(a) * dur, nich + sz / 2, sz, sz, sz * 0.7, (g, g, g * 1.02), True)
+        box_shesh()
 
 
 def ura_chhaya_aanko():
@@ -3173,7 +4386,15 @@ def ura_chhaya_aanko():
         return
     r = 40 * max(0.4, 1 - gari_z / 400.0)
     aanka_shuru(GL_QUADS)
-    gol_chhaya(gari_x + gari_z * 0.15, gari_y, r, 1.9, rong_gun(GRAM_MATI if level == 1 else PITCH_RONG, 0.5))
+    cx = gari_x + gari_z * 0.15
+    z = 1.9
+    if level == 9:
+        d = math.hypot(cx, gari_y - J_Y)
+        if J_RING[0] - 10 < d < J_RING[1] + 10 and j_dhal(gari_y) > 60:
+            z = 13.5                                   # ring-er chhader upor chhaya
+        else:
+            z = 1.9 + j_niche(cx, gari_y)               # underpass-er tol-e chhaya
+    gol_chhaya(cx, gari_y, r, z, rong_gun(GRAM_MATI if level == 1 else PITCH_RONG, 0.5))
     aanka_shesh()
 
 
@@ -3245,14 +4466,12 @@ def traffic_notun(samne=True):
     ulta_bhag = min(0.65, 0.30 + 0.04 * level)          # level barle ulta rickshaw bare
     r = random.random()
     if level == 1:
-        # gramer chora rasta (divider nei), Baper Rasta-r moto dui dikei gari: bam dike (-85)
-        # amar dike-r lane, dan dike (+85) odik theke asha lane. Majhe majhe kono rickshaw
-        # amar lane diyei ulta ase.
+        # gramer chora rasta (divider nei), dui dikei gari: bam dike (-85) amar dike-r lane,
+        # dan dike (+85) odik theke asha lane. Amar lane diye keu ulta ase na (spec: shudhu
+        # Mirpur ar Badda-r U-loop ramp-e ulta auto).
         if r < 0.45:
             d = (random.choice(["rickshaw", "rickshaw", "van", "cng", "bike", "car", "pickup"]), 85 + random.uniform(-12, 12),
                  -random.uniform(90, 160))
-        elif r < 0.45 + ulta_bhag * 0.3:
-            d = ("rickshaw", -85, -random.uniform(80, 120))
         else:
             d = (random.choice(["rickshaw", "rickshaw", "van", "cng", "bike"]), -85 + random.uniform(-10, 10),
                  random.uniform(60, 110))
@@ -3261,11 +4480,19 @@ def traffic_notun(samne=True):
         majh = [DIVIDER + (HALF - DIVIDER) * (i + 0.5) / n_lane for i in range(n_lane)]
         bam_lane = tuple(-m for m in majh)               # amar dike-r lane gula
         dan_lane = tuple(majh)                           # odik theke asha lane (divider-er opare)
-        if r < ulta_bhag * 0.55:
-            # ulta dike asha battery rickshaw (auto) - Mirpur theke beshi
-            d = ("auto" if level >= 4 or random.random() < 0.5 else "rickshaw",
-                 random.choice(bam_lane) + random.uniform(-10, 10), -random.uniform(80, 130))
-        elif r < ulta_bhag * 0.55 + 0.20:
+        # Amar dike-r lane diye ulta asha battery auto shudhu Mirpur-e (level 4) ar Badda-r
+        # U-loop ramp-er kache (level 7), spec doc-er moto. Baki kothao keu ulta ase na.
+        ulta_p = 0.0
+        ny = gari_y + 1600
+        if level == 4:
+            ulta_p = ulta_bhag * 0.55
+        elif level == 7 and U_SHURU - 300 < ny < U_SHESH + 300:
+            ulta_p = ulta_bhag * 0.55
+        if r < ulta_p:
+            # Badda-y ramp-er pash diye (divider-er gaye-r lane) name ase
+            lx = bam_lane[0] if level == 7 else random.choice(bam_lane)
+            d = ("auto", lx + random.uniform(-10, 10), -random.uniform(80, 130))
+        elif r < ulta_p + 0.20:
             d = (random.choice(["car", "bus", "cng", "truck", "bike", "pickup"]), random.choice(dan_lane), -random.uniform(180, 260))
         else:
             d = (random.choice(["car", "car", "cng", "bus", "rickshaw", "truck", "bike", "pickup"]), random.choice(bam_lane),
@@ -3274,7 +4501,8 @@ def traffic_notun(samne=True):
     if dhoron in ("rickshaw", "auto") and goti > 0:
         goti = min(goti, 110.0)
     if samne:
-        y = gari_y + random.uniform(1300, 1900)
+        # aanka-r shimana (DEKHA)-r opare jonmay, tai chokher samne hothat udoy hoy na
+        y = gari_y + random.uniform(min(DEKHA + 40, 1950), 2050)
     else:
         y = gari_y - random.uniform(380, 450)
     return {"dhoron": dhoron, "lane": lane, "lokkho": lane, "y": y, "goti": goti,
@@ -3297,7 +4525,7 @@ def traffic_jayga_ache(t, notun_lane):
 
 def TRAFFIC_SHONKHA():
     # rastay ek sathe koyta gari (khelar moto halka: gram-e 4, Purbachal-e 12)
-    return 3 + level
+    return 3 + level + min(4, 2 * (din - 1))      # protita notun din-e ektu beshi (sorbochcho +4)
 
 
 def traffic_shuru():
@@ -3389,6 +4617,12 @@ def traffic_update(dt):
                 if t["chepe"] > 2.5 and not t.get("dhare"):
                     t["dhare"] = True
                     t["lokkho"] = -DIVIDER - 12 if t["lane"] > -HALF / 2 - DIVIDER / 2 else -HALF + 12
+            if goti != 0:
+                # samne speed breaker thakle aste (asol chalok-er moto)
+                for by in speed_breaker_gulo():
+                    if 0 < (by - t["y"]) * (1 if goti > 0 else -1) < 110:
+                        goti = (1 if goti > 0 else -1) * min(abs(goti), max(55.0, abs(goti) * 0.45))
+                        break
             t["y"] += goti * dt
             t["ekhon"] = goti
             # jot (jam) chhutano: onekkhon atke thaka gari amar theke dure thakle
@@ -3442,6 +4676,9 @@ def traffic_update(dt):
                 ami_ulta = abs(gari_dik) > 90 or (level == 1 and gari_x > rasta_kendro(gari_y)) \
                     or (khola_rasta() and gari_x > 0)
                 gari_bhengo(t, nam, ami_ulta)
+                if t["dhoron"] == "bike":
+                    bhasao("EKTU LAGSE, TATE KI HOISE?", traffic_x(t), t["y"] - 20, 60, 2.2,
+                           (1.0, 0.92, 0.25), 1.5)
             # dhakka lagle amar goti kome, ektu pichone thele dey
             gari_goti *= 0.25
             if t["y"] > gari_y:
@@ -3459,7 +4696,7 @@ def traffic_update(dt):
 
     # dure chole gele bad, notun banao (samne ba pichone)
     # (gate periye jaoa gari-o kichudur dekha jay, tai gate-er onek pore giye shorai: hothat gayeb na)
-    traffic[:] = [t for t in traffic if gari_y - 480 < t["y"] < gari_y + 2100
+    traffic[:] = [t for t in traffic if min(gari_y - 480, cam_y - 300) < t["y"] < gari_y + 2100
                   and (t["y"] < GATE_Y + 100 or t["y"] - gari_y < DEKHA)
                   and not t.get("bad")]
     while len(traffic) < n:
@@ -3467,6 +4704,62 @@ def traffic_update(dt):
         if t["y"] > GATE_Y - 60:
             break
         traffic.append(t)
+
+
+# ---- Bhasha lekha: 3D-te upore bhese otha lekha (bike-e dhakka, charge ...) ----
+bhasa_lekha = []          # dict(text, x, y, z, baki, mot, rong, pixel)
+chalok_kotha = None       # (line1, line2, baki): rickshawala-r mather upore kothar bubble
+CHALOK_BULI = [("TORE MAIRA AMI GHUMAMU,", "AMAR GHUM HOY NA!"),
+               ("AMI TANTESI,", "DEKHTESEN NA?")]
+chalok_ager_buli = -1
+
+
+def chalok_bolo():
+    # manush-ke dhakka dile rickshawala ulta jhari dey (por por eki kotha na)
+    global chalok_kotha, chalok_ager_buli
+    i = random.choice([k for k in range(len(CHALOK_BULI)) if k != chalok_ager_buli])
+    chalok_ager_buli = i
+    chalok_kotha = (CHALOK_BULI[i][0], CHALOK_BULI[i][1], 2.8)
+
+
+def bhasao(text, x, y, z, somoy=2.0, rong=(1.0, 0.95, 0.2), pixel=1.6):
+    bhasa_lekha.append({"text": text, "x": x, "y": y, "z": z, "baki": somoy, "mot": somoy,
+                        "rong": rong, "pixel": pixel})
+
+
+def bhasa_update(dt):
+    global chalok_kotha
+    if chalok_kotha is not None:
+        chalok_kotha = (chalok_kotha[0], chalok_kotha[1], chalok_kotha[2] - dt)
+        if chalok_kotha[2] <= 0:
+            chalok_kotha = None
+    for b in bhasa_lekha:
+        b["baki"] -= dt
+    bhasa_lekha[:] = [b for b in bhasa_lekha if b["baki"] > 0]
+
+
+def bhasa_aanko():
+    # lekha upore uthe, ektu dole, shesher dike chhoto hoye mile jay (blending chara "fade")
+    if chalok_kotha is not None and obostha != "shuru":
+        kotha_bubble(gari_x - 10, gari_y - 6, 92 + gari_z, chalok_kotha[0], chalok_kotha[1])
+    if not bhasa_lekha:
+        return
+    t = time.time()
+    aanka_shuru(GL_QUADS)
+    for b in bhasa_lekha:
+        f = 1.0 - b["baki"] / b["mot"]                       # 0 -> 1
+        z = b["z"] + 70 * f
+        px = b["pixel"] * (1.0 if f < 0.75 else max(0.2, 1.0 - (f - 0.75) * 3.2))
+        x = b["x"] + math.sin(t * 3 + b["y"]) * 4
+        w = len(b["text"]) * 6 * px
+        # pichone kalo patti (pora sohoj)
+        glColor3f(0.08, 0.08, 0.10)
+        bindu(x - w / 2 - 4, b["y"] + 0.5, z - 3); bindu(x + w / 2 + 4, b["y"] + 0.5, z - 3)
+        bindu(x + w / 2 + 4, b["y"] + 0.5, z + 7 * px + 3); bindu(x - w / 2 - 4, b["y"] + 0.5, z + 7 * px + 3)
+        r, g, bb = b["rong"]
+        jhilik = 0.82 + 0.18 * math.sin(t * 9)
+        lekha_3d(b["text"], x, b["y"], z, px, (min(1.0, r * jhilik + 0.1), g * jhilik, bb * jhilik))
+    aanka_shesh()
 
 
 def gari_bhengo(t, nam, ami_ulta):
@@ -3523,6 +4816,8 @@ def traffic_chaka(x, y, z=6, w=4, r=12):
     # dui ta bolt chaka-r sathe ghure, tai gari chollei chaka ghurte dekha jay (feature 4).
     global lagano
     box(x, y, z, w, r, r, (0.08, 0.08, 0.08))
+    if bostu_y is not None and abs(bostu_y - gari_y) > 450:
+        return                                       # dure: hub/bolt dekha jay na
     lagano = True                                    # hub/bolt chaka-r gaye: chaka-r thik pore aanka
     kon = -traffic_cholo / (r * 0.5)                 # gorie chola: dur / radius = kon (radian)
     dy, dz = math.cos(kon) * r * 0.30, math.sin(kon) * r * 0.30
@@ -3535,6 +4830,19 @@ def traffic_chaka(x, y, z=6, w=4, r=12):
         box(bx + pash * 0.3, y + dy, z + dz, 0.6, r * 0.16, r * 0.16, (0.90, 0.90, 0.92))  # bolt
         box(bx + pash * 0.3, y - dy, z - dz, 0.6, r * 0.16, r * 0.16, (0.90, 0.90, 0.92))
     lagano = False
+
+
+def bus_lekha(text, cy, z, px):
+    # bus-er dui pashe lekha: dan pash shoja; bam pash-e 180 ghuriye (ulto akkhor na hoy)
+    lekha_pashe(text, 30.8, cy, z, px, (0.97, 0.97, 0.95))
+    box_shesh()
+    mat_dhoro()
+    ghorao(180, 0, 0, 1)
+    box_shuru()
+    lekha_pashe(text, 30.8, -cy, z, px, (0.97, 0.97, 0.95))
+    box_shesh()
+    mat_chharo()
+    box_shuru()
 
 
 def traffic_ek_aanko(t):
@@ -3564,9 +4872,18 @@ def traffic_ek_aanko(t):
         ghorao(t["bh_kon"], 0, 0, 1)
         ghorao(t["bh_hel"], 0, 1, 0)
     chora, lomba = TRAFFIC_MAP[t["dhoron"]]
+    if t["dhoron"] == "bus" and "rup" not in t:
+        # shohore BRTC-r lal dotola bus ar mohilader pink bus-o chole
+        t["rup"] = random.choice(["sadharon", "sadharon", "dotola", "pink"]) if level >= 3 else "sadharon"
+        if t["rup"] == "dotola":
+            t["rong"] = rong = (0.78, 0.08, 0.08)
+        elif t["rup"] == "pink":
+            t["rong"] = rong = (0.93, 0.42, 0.66)
     if y - gari_y > 750:
         # dure: shudhu ekta rongin box (kom GL command, dhir PC-teo taratari)
         uchu = {"bus": 80, "truck": 80, "car": 34, "cng": 46, "bike": 40, "auto": 80, "pickup": 50}.get(t["dhoron"], 60)
+        if t.get("rup") == "dotola":
+            uchu = 150
         box(0, 0, uchu / 2, chora, lomba, uchu, rong)
         mat_chharo()
         bostu_y = None
@@ -3574,6 +4891,14 @@ def traffic_ek_aanko(t):
     # matite chhaya
     quad_aanko(-chora / 2 + 3, -lomba / 2, chora / 2 + 8, lomba / 2, 1.7,
                rong_gun(GRAM_MATI if level == 1 else PITCH_RONG, 0.6))
+    if raat() and y - gari_y < 700 and not t.get("bhanga"):
+        # raate samner headlight rastay holdete alo fele (tint chara)
+        glColor3f(0.40, 0.38, 0.26)
+        aanka_shuru(GL_QUADS)
+        f = lomba / 2
+        bindu(-chora / 2 + 4, f + 4, 1.9); bindu(chora / 2 - 4, f + 4, 1.9)
+        bindu(chora / 2 + 40, f + 230, 1.9); bindu(-chora / 2 - 40, f + 230, 1.9)
+        aanka_shesh()
     box_shuru()
     d = t["dhoron"]
     if d == "auto":
@@ -3641,6 +4966,40 @@ def traffic_ek_aanko(t):
         box(15, 45, 16, 10, 1.5, 5, (1.0, 1.0, 0.8))
         box(-15, -45, 16, 10, 1.5, 5, (0.95, 0.1, 0.1))           # pichoner light
         box(15, -45, 16, 10, 1.5, 5, (0.95, 0.1, 0.1))
+    elif d == "bus" and t.get("rup") == "dotola":
+        # BRTC dotola: lal, dui tolar janalar sari, majhe sada dag, samne dui tolar kach
+        for (cx, cy) in ((-28, -70), (28, -70), (-28, 70), (28, 70)):
+            traffic_chaka(cx, cy, 9, 5, 18)
+        box(0, 0, 80, 60, 210, 140, rong)                        # shorir (uchu)
+        box(0, 4, 58, 61, 180, 20, (0.18, 0.24, 0.30))            # nicher tola-r janala
+        box(0, 0, 120, 61, 196, 22, (0.18, 0.24, 0.30))           # uporer tola-r janala
+        box(0, 0, 92, 61.5, 208, 5, (0.96, 0.96, 0.94))           # sada dag
+        box(0, 0, 151, 54, 200, 3, (0.70, 0.06, 0.06))            # chhad
+        box(0, 105, 50, 52, 1.5, 32, (0.30, 0.42, 0.52))          # samner kach (niche)
+        box(0, 105, 120, 52, 1.5, 22, (0.30, 0.42, 0.52))         # samner kach (upore)
+        box(0, 105.5, 100, 40, 1.5, 8, (0.10, 0.10, 0.10))        # route board
+        box(-18, 105.5, 22, 10, 1.5, 5, (1.0, 1.0, 0.8))
+        box(18, 105.5, 22, 10, 1.5, 5, (1.0, 1.0, 0.8))
+        box(-20, -105.5, 22, 10, 1.5, 6, (0.95, 0.1, 0.1))
+        box(20, -105.5, 22, 10, 1.5, 6, (0.95, 0.1, 0.1))
+        if y - gari_y < 500:
+            bus_lekha("BRTC", -20, 72, 1.6)
+    elif d == "bus" and t.get("rup") == "pink":
+        # BRTC mohila bus: golapi, sada dag, pashe "MOHILA BUS"
+        for (cx, cy) in ((-28, -70), (28, -70), (-28, 70), (28, 70)):
+            traffic_chaka(cx, cy, 9, 5, 18)
+        box(0, 0, 44, 60, 210, 70, rong)
+        box(0, 0, 58, 61, 190, 18, (0.25, 0.30, 0.40))            # janala
+        box(0, 0, 44, 61.5, 206, 4, (0.97, 0.97, 0.97))           # sada dag
+        box(0, 0, 80, 56, 200, 4, (0.85, 0.32, 0.55))             # chhad
+        box(0, 105, 50, 52, 1.5, 30, (0.30, 0.42, 0.52))
+        box(0, 105.5, 74, 40, 1.5, 7, (0.10, 0.10, 0.10))
+        box(-18, 105.5, 22, 10, 1.5, 5, (1.0, 1.0, 0.8))
+        box(18, 105.5, 22, 10, 1.5, 5, (1.0, 1.0, 0.8))
+        box(-20, -105.5, 22, 10, 1.5, 6, (0.95, 0.1, 0.1))
+        box(20, -105.5, 22, 10, 1.5, 6, (0.95, 0.1, 0.1))
+        if y - gari_y < 500:
+            bus_lekha("MOHILA BUS", -10, 28, 1.4)
     elif d == "bus":
         for (cx, cy) in ((-28, -70), (28, -70), (-28, 70), (28, 70)):
             traffic_chaka(cx, cy, 9, 5, 18)
@@ -3688,7 +5047,14 @@ def traffic_aanko():
     if obostha == "shuru":
         return
     for t in traffic:
-        if dekha_jay(t["y"], 1900, 350) and not majhe_pore(traffic_x(t), t["y"], 40):
+        if dekha_jay(t["y"], 1900, 350):           # (age camera-r samne porle gayeb hoto: ar na)
+            nich = j_niche(traffic_x(t), t["y"])
+            if nich < 0:
+                mat_dhoro()
+                sorao(0, 0, nich)                   # 300 Feet-er underpass-e neme jay
+                traffic_ek_aanko(t)
+                mat_chharo()
+                continue
             traffic_ek_aanko(t)
             if t.get("bhanga") and t["y"] - gari_y < 900:
                 bhanga_aanko(t, traffic_x(t), t["y"])
@@ -3744,6 +5110,8 @@ def signal_shuru():
             sy = [800]                       # U-loop-er kache signal nei
         if level == 3:
             sy = [1600, 2400]                # Uttara-y 800-te oborodh-er thelagari
+        if level == 9:
+            sy = [500, 3550]                 # 300 Feet: majhe underpass/roundabout, signal nei
         for y in sy:
             signals.append([float(y), random.uniform(0, SIGNAL_CHOKRO)])
 
@@ -3827,7 +5195,8 @@ def police_dol():
 
 
 def signal_update(dt):
-    global signal_ager_y, police, police_ghori, police_pora, kapuni_baki, police_ferot
+    global signal_ager_y, police, police_ghori, police_pora, kapuni_baki, police_ferot, ai_flash_baki
+    ai_flash_baki = max(0.0, ai_flash_baki - dt)
     if signal_level != level:
         signal_shuru()
     for s in signals:
@@ -3836,6 +5205,8 @@ def signal_update(dt):
     for s in signals:
         if signal_ager_y < s[0] <= gari_y:
             if signal_rong(s) == 2 and not ure_ache() and not auto_chalano:
+                if level == 6:
+                    ai_flash_baki = 0.45               # AI camera-r flash, tarpor police
                 if police is None:
                     police = {"x": -DIVIDER - 40, "y": gari_y - 260, "somoy": 0.0}   # signal-er police-i douray
                     khobor_dao("Phuuurrrr! (bashi) Lal batti bhenggechen! Dane-bame kete palan!", 2.5)
@@ -3858,7 +5229,7 @@ def signal_update(dt):
             and not jonota and ulta_baki <= 0 and gari_goti > 60 and gari_y < GATE_Y - 700:
         police_ghori -= dt
         if police_ghori <= 0:
-            police_ghori = random.uniform(*POLICE_BIRATI)
+            police_ghori = random.uniform(*POLICE_BIRATI) / din_kothin(0.25, 1.6)
             police = {"x": gari_x, "y": gari_y - 320, "somoy": 0.0}
             khobor_dao("Phuuurrrr! Traffic police tara korche! Dane-bame kete palan!", 2.5)
 
@@ -3870,7 +5241,7 @@ def signal_update(dt):
         police["somoy"] += dt
         dy = gari_y - police["y"]
         dx = gari_x - police["x"]
-        goti = max(abs(gari_goti) + POLICE_BESHI, 260.0) if dy > 60 else abs(gari_goti)
+        goti = max(abs(gari_goti) + POLICE_BESHI + min(40.0, 15.0 * (din - 1)), 260.0) if dy > 60 else abs(gari_goti)
         police["y"] = min(police["y"] + goti * dt, gari_y - 40)
         dhap = POLICE_PASH_GOTI * dt
         police["x"] += max(-dhap, min(dhap, dx))
@@ -3892,6 +5263,9 @@ def signal_update(dt):
             khobor_dao("Dane-bame kete police-ke fanki dilen!", 2.0)
 
 
+ai_flash_baki = 0.0       # Gulshan AI camera-r sada flash koto baki
+
+
 def signal_khuti(x, y, s, dik):
     # khuti + upore hat (rastar upor) + 3 ta batti (camera-r dike mukh)
     rong = signal_rong(s)
@@ -3903,6 +5277,23 @@ def signal_khuti(x, y, s, dik):
         jole = (i == 0 and rong == 2) or (i == 1 and rong == 1) or (i == 2 and rong == 0)
         r = [(1.0, 0.12, 0.10), (1.0, 0.80, 0.10), (0.15, 1.0, 0.35)][i]
         box(hat_x, y - 5.5, z, 11, 1, 11, r if jole else rong_gun(r, 0.22), True)
+    if level == 6:
+        # Gulshan: batti-r upore nil board "AI CAMERA CHOLCHE", hat-e chhoto CCTV camera (lal batti jole-nebhe)
+        bx = hat_x - dik * 6
+        box(bx, y, 206, 178, 3, 24, (0.05, 0.22, 0.55))
+        box(bx, y + 0.2, 206, 183, 2.6, 29, (0.92, 0.92, 0.92))            # sada kinara
+        lekha_3d("AI CAMERA CHOLCHE", bx, y - 1.8, 200.0, 1.65, (1.0, 1.0, 1.0))
+        cx = x + dik * 45
+        box(cx, y, 186, 7, 16, 7, (0.80, 0.80, 0.78))                       # camera-r gaa
+        box(cx, y - 6, 186, 8.5, 4, 8.5, (0.20, 0.20, 0.22))                # chhauni
+        box(cx, y - 8.3, 186, 4, 1, 4, (0.05, 0.05, 0.08))                  # lens
+        if int(time.time() * 2) % 2 == 0:
+            box(cx + 2.5, y - 8.5, 189, 1.6, 1, 1.6, (1.0, 0.1, 0.1), True)  # lal REC batti
+        if ai_flash_baki > 0:
+            # lal batti bhangle camera "chobi tole": sada jhilik
+            k = 10 + 50 * min(0.45, ai_flash_baki)
+            box(cx, y - 10, 186, k, 1, k, (1.0, 1.0, 1.0), True)
+            box(cx, y - 10.5, 186, k * 0.5, 1, k * 0.5, (1.0, 1.0, 0.85), True)
 
 
 # chourastar ara-ari rastar gari: dict(x, y, dik, goti, rong, si, thama, dhakka_baki)
@@ -4158,7 +5549,7 @@ def police_aanko():
 
 # Pothchari rasta paar hoy (shohore zebra crossing-e lal batti hole, ba jekhane sekhane).
 # Dhakka dile se pore jay, ar ragi jonota lathi niye tara kore. Dhore felle gonopituni.
-JONOTA_GOTI = 150.0          # ~25 km/h; tar beshi gotite chalale palano jay
+JONOTA_GOTI = 150.0          # ~12 km/h; tar beshi gotite chalale palano jay
 jonota_dhora = None          # jonota rickshaw dhore ultate chaiche: dict(ultano, chhuta, shesh_dik, dik_ager)
 JONOTA_SOMOY = 10.0
 pothchari = []
@@ -4180,6 +5571,8 @@ def pothchari_notun(samne=True):
         zebra = s
     else:
         y = gari_y + random.uniform(700, 1700) if samne else gari_y + random.uniform(400, 1700)
+        if level == 9 and J_SHURU - 80 < y < J_SHESH + 80:
+            y = J_SHESH + random.uniform(100, 400)   # underpass-er upor diye rasta paar hoy na
     return {"off": -dik * adh, "y": y, "dik": dik, "goti": random.uniform(35, 55),
             "opekkha": random.uniform(0.0, 3.0), "jama": random.choice(JAMA_RONG),
             "lungi": random.choice([(0.20, 0.30, 0.60), (0.30, 0.30, 0.32), (0.45, 0.25, 0.20)]),
@@ -4229,11 +5622,23 @@ def jonota_shuru(x, y):
 
 
 def pedestrian_update(dt):
-    global jonota, jonota_somoy, lifespan, taka, kapuni_baki, khoti, jonota_dhora, gari_goti
+    global jonota, jonota_somoy, lifespan, taka, kapuni_baki, khoti, jonota_dhora, gari_goti, lal_baki
     if pothchari_level != level or not pothchari:
         pothchari_shuru()
+    paar_shima = rastar_adh() + 30
     for p in pothchari:
+        if p.get("paar"):
+            # rasta paar hoye geche: footpath dhore hete chole jay (hothat gayeb hoy na)
+            p["y"] += p["hat_dik"] * 38 * dt
+            p["pa"] += dt * 6
+            continue
+        if p["pora"] <= 0 and abs(p["off"]) > paar_shima:
+            p["paar"] = True
+            p["off"] = (1 if p["off"] > 0 else -1) * (paar_shima - 6)
+            p["hat_dik"] = random.choice((-1, 1))
+            continue
         if p["pora"] > 0:
+            p["pora_t"] = p.get("pora_t", 9.0) + dt
             # dhakka kheye ahoto: chhitke rastar dhare giye pore thake, ar uthe na
             if "chhitke" in p:
                 d = p["chhitke"] - p["off"]
@@ -4274,10 +5679,13 @@ def pedestrian_update(dt):
                 p["off"] += p["dik"] * 60            # cheat: pothchari lafiye sore jay, dhakka nei
                 continue
             p["pora"] = 1.0
+            p["pora_t"] = 0.0
             p["dhakka"] = True
+            chalok_bolo()
             p["chhitke"] = (1 if px >= gari_x else -1) * (rastar_adh() + 14)
             khoti += 1000
             kapuni_baki = 0.5
+            lal_baki = 0.35
             khobor_dao("Pothchari ahoto hoye rastar dhare pore ache!", 2.0)
             jatri_kosto()
             if obostha == "khela":
@@ -4285,8 +5693,16 @@ def pedestrian_update(dt):
                 khobor_dao("Jonota khepe geche! Palan!", 2.5)
     # rasta paar hoye gele ba pichone pore gele notun
     adh = rastar_adh() + 30
-    pothchari[:] = [p for p in pothchari if abs(p["off"]) <= adh and p["y"] > gari_y - 450]
-    while len(pothchari) < 2 + level // 2:
+    # paar hoye footpath-e hata manush shudhu dure / pichone gele bad (chokher samne gayeb na)
+    for p in pothchari:
+        if not p.get("paar") and abs(p["off"]) > adh:
+            p["paar"] = True
+            p["off"] = (1 if p["off"] > 0 else -1) * (adh - 6)
+            p["hat_dik"] = random.choice((-1, 1))
+    pothchari[:] = [p for p in pothchari if (abs(p["off"]) <= adh or p.get("paar"))
+                    and min(gari_y - 450, cam_y - 300) < p["y"] < gari_y + 2100
+                    and not (p.get("paar") and p["y"] > gari_y + DEKHA + 50)]
+    while sum(1 for p in pothchari if not p.get("paar")) < 2 + level // 2:
         pothchari.append(pothchari_notun())
 
     # jonota-r tara
@@ -4336,6 +5752,55 @@ def pedestrian_update(dt):
             khobor_dao("Jonota-ke pichone fele palalen!", 2.0)
 
 
+def pothchari_pora_aanko(p, x):
+    # dhakka: pa-r upor bhor diye kat hoye rastay pore (0.4 s), dhulo + matha-r charpashe tara
+    # ghore, 1.8 s shuye thake, tarpor uthe rickshaw-er dike ghushi nachay (rokto-toto nei)
+    global bostu_y
+    t = p.get("pora_t", 9.0)
+    sgn = 1 if p.get("chhitke", 1) >= 0 else -1
+    if t < 0.4:
+        f = math.sin(t / 0.4 * math.pi / 2)
+    elif t < 2.2:
+        f = 1.0
+    elif t < 2.7:
+        f = 1.0 - (t - 2.2) / 0.5
+    else:
+        f = 0.0
+    if f > 0.0:
+        mat_dhoro()
+        sorao(x, p["y"], 3 * f)
+        ghorao(88 * f * sgn, 0, 1, 0)                 # pa-r kach theke kat hoye pore
+        if t < 0.4:
+            ghorao(25 * math.sin(t * 20), 0, 0, 1)    # porar shomoy ektu ghure
+        sorao(-x, -p["y"], 0)
+        manush_aanko(x, p["y"], 0, 0, p["jama"], p["lungi"])
+        mat_chharo()
+    else:
+        kon = -math.degrees(math.atan2(gari_x - x, gari_y - p["y"]))
+        manush_aanko(x, p["y"], kon, 0, p["jama"], p["lungi"], t < 6.0 and int(t * 6) % 2 == 0, False)
+    bostu_y = p["y"]
+    box_shuru()
+    if t < 1.2:
+        # dhulo-r megh (choto dhusor box, chariye bare)
+        g = t / 1.2
+        for i in range(6):
+            a = i * 1.047 + 0.4
+            d = 8 + 26 * g
+            sz = 7 * (1.0 - g) + 2
+            box(x + sgn * 24 + math.cos(a) * d, p["y"] + math.sin(a) * d, 3 + 10 * g, sz, sz, sz,
+                (0.62, 0.58, 0.50))
+    if 0.3 < t < 2.4:
+        # matha-r charpashe cartoon tara (holud) ghore
+        hx = x + sgn * 44 * f
+        hz = 46 * (1 - f) + 8 * f
+        for i in range(4):
+            a = time.time() * 5 + i * 1.571
+            box(hx + math.cos(a) * 11, p["y"] + math.sin(a) * 11, hz + 10 + math.sin(a * 2) * 2,
+                4.6, 4.6, 4.6, (1.0, 0.9, 0.15))
+    box_shesh()
+    bostu_y = None
+
+
 def pedestrian_aanko():
     if obostha == "shuru":
         return
@@ -4344,17 +5809,11 @@ def pedestrian_aanko():
             continue
         x = pothchari_x(p)
         if p["pora"] > 0:
-            # pore ache (shuye)
-            mat_dhoro()
-            sorao(x, p["y"], 3)
-            ghorao(90, 1, 0, 0)
-            sorao(-x, -p["y"], 0)
-            manush_aanko(x, p["y"], 0, 0, p["jama"], p["lungi"])
-            mat_chharo()
+            pothchari_pora_aanko(p, x)
             continue
         kon = -90 if p["dik"] > 0 else 90
-        if majhe_pore(x, p["y"], 20):
-            continue
+        if p.get("paar"):
+            kon = 0 if p["hat_dik"] > 0 else 180
         manush_aanko(x, p["y"], kon, p["pa"], p["jama"], p["lungi"])
     for j in jonota:
         if dekha_jay(j["y"], 1500, 400):
@@ -4372,7 +5831,7 @@ chhintai_shesh = False       # ei level-e ekbar hoye geche kina
 
 def chhintai_update(dt):
     global chhintai, chhintai_shesh, taka, kapuni_baki, gari_goti
-    if level != 5:
+    if level != 5 and not (din >= 2 and level == 4):      # Din 2 theke Mirpur-eo Fota ase
         return
     if chhintai is None:
         if not chhintai_shesh and gari_y > 1250 and obostha == "khela" and not ure_ache():
@@ -4483,25 +5942,47 @@ def fota_bike_aanko(c):
     mat_chharo()
 
 
+def fota_kotha_aanko(x, y):
+    # Fota Jahangir-er mather upore cartoon-er moto kothar bubble (sada, gol kona, niche lej)
+    kotha_bubble(x, y, 112, "TAKA POISA GOHONA JA ASE,", "BHALOY BHALOY DIYA DEN!")
+
+
+def kotha_bubble(x, y, zc, l1, l2, rong2=(0.75, 0.05, 0.05)):
+    # cartoon kothar bubble (sada, gol kona, niche lej), dui line
+    global bostu_y
+    bostu_y = y
+    px = 1.45
+    w = max(len(l1), len(l2)) * 6 * px + 14
+    h = 2 * 7 * px + 16
+    sada = (0.98, 0.98, 0.96)
+    by = y - 4
+    box_shuru()
+    box(x, by, zc, w, 1.5, h - 8, sada)                  # majh
+    box(x, by, zc, w - 8, 1.5, h, sada)                  # upor-nich (kona gol dekhay)
+    box(x, by, zc, w - 3, 1.5, h - 3, sada)
+    for i in range(4):                                   # lej: Fota-r mukher dike nama
+        box(x - w * 0.22 + i * 2.5, by, zc - h / 2 - 2 - i * 3, 9 - i * 2, 1.5, 3.2, sada)
+    box_shesh()
+    aanka_shuru(GL_QUADS)
+    lekha_3d(l1, x, by - 1.2, zc + 2, px, (0.05, 0.05, 0.05))
+    lekha_3d(l2, x, by - 1.2, zc - 7 * px - 4, px, rong2)
+    aanka_shesh()
+    bostu_y = None
+
+
 def chhintai_aanko():
     global bostu_y
     if chhintai is None or not dekha_jay(chhintai["y"], 1900, 400):
         return
     c = chhintai
     fota_bike_aanko(c)
+    if c["dosha"] == "kata" or (c["dosha"] == "ghushi" and c["somoy"] < 2.6):
+        fota_kotha_aanko(c["x"], c["y"])
     if c["dosha"] == "ghushi":
         # shongi neme rickshaw-er bam pashe dariye ghushi dey
         manush_aanko(gari_x - 40, gari_y + 6, -90, time.time() * 6, (0.85, 0.85, 0.80),
                      (0.20, 0.45, 0.30), True, False)
         bostu_y = c["y"]
-        # Fota-r mather upore kotha (sada board, kalo lekha) - taka chaiche
-        if c["somoy"] < 3.0:
-            box_shuru()
-            box(c["x"], c["y"] - 2, 100, 112, 1.5, 20, (0.97, 0.97, 0.95))
-            box_shesh()
-            aanka_shuru(GL_QUADS)
-            lekha_3d("TAKA BAIR KOR!", c["x"], c["y"] - 3, 94, 1.2, (0.75, 0.05, 0.05))
-            aanka_shesh()
         # pocket theke noter tara rickshaw theke Fota-r hate ure jay (sobuj 500 taka-r note)
         if "loot_somoy" in c and c.get("loot", 0) > 0:
             f = min(1.0, (c["somoy"] - c["loot_somoy"]) / 1.4)
@@ -4597,8 +6078,10 @@ def jatri_jayga_khali(y):
     for (y1, y2, oa, ob, dhoron) in bondho_jayga():
         if y1 - 320 < y < y2 + 80:
             return False
-    if level == 7 and U_SHURU - 150 < y < U_LOOP + 200:
+    if level == 7 and U_SHURU - 150 < y < U_SHESH + 100:
         return False
+    if level == 9 and J_SHURU - 150 < y < J_SHESH + 100:
+        return False                          # underpass-e futpath nei
     return True
 
 
@@ -4671,6 +6154,7 @@ def jatri_update(dt):
             bokhshish = 20 if (jatri["dhakka"] == 0 and not late) else 0
             taka += bhara + bokhshish
             aj_aay += bhara + bokhshish
+            globals()["mot_jatri"] += 1
             if jatri["dhakka"] == 0 and not late:
                 khobor_dao((d[5] % bhara) + "  +%d bokhshish" % bokhshish, 2.8)
             else:
@@ -4758,6 +6242,8 @@ def rastar_kaj():
         return []                    # 300 feet-e rastar kaj nei (oikhane urar tar)
     if level == 8:
         return [(950.0, 1100.0, -1), (1750.0, 1900.0, 1), (2550.0, 2700.0, -1)]
+    if level == 7:
+        return [(2950.0, 3100.0, -1)]   # BRAC campus (1250) ar U-loop (1000-2330)-er onek pore
     return [(950.0, 1100.0, -1 if level % 2 else 1)]
 
 
@@ -4959,6 +6445,16 @@ def rastar_kaj_aanko():
         box(bx + 4.4, by + tir * 18, 88, 1, 10, 4, (0.10, 0.10, 0.10))
         box(bx + 4.4, by + tir * 18, 80, 1, 10, 4, (0.10, 0.10, 0.10))
         lekha_pashe("DIVERSION", bx + 4.6, by, 98, 1.45, (0.10, 0.10, 0.10))   # board-er sathe-i
+        if level == 8:
+            # barricade-er upore holud kaj-er board: "KAJ CHOLCHE / PROGOTI SORONI"
+            mx, bw = (oa + ob) / 2, (ob - oa) * 0.72
+            for o in (-bw / 2 + 4, bw / 2 - 4):
+                box(mx + o, y1 + 1, 30, 3, 3, 40, (0.30, 0.30, 0.32))
+            box(mx, y1 - 2.5, 40, bw + 4, 2, 34, (0.10, 0.10, 0.10))
+            box(mx, y1 - 3.5, 40, bw, 2, 30, (1.0, 0.82, 0.08))
+            px = min(1.6, (bw - 8) / (14 * 6))
+            lekha_3d("KAJ CHOLCHE", mx, y1 - 5, 45, px, (0.10, 0.10, 0.10))
+            lekha_3d("PROGOTI SORONI", mx, y1 - 5, 31, px, (0.75, 0.10, 0.08))
         box_shesh()
         # cone-er sari (rasta shoru hocche)
         for k in range(6):
@@ -5354,9 +6850,25 @@ def ulta_shuru_level():
     ulta_baki = ghora_somoy = dhakka_ghurni = truck_shesh_baki = 0.0
 
 
+def din_kothin(proti, sorbochcho):
+    # notun din-e kothin-er gun: Din 1 = 1.0, protidin +proti, kintu sorbochcho porjonto
+    return min(sorbochcho, 1.0 + proti * (din - 1))
+
+
+def arek_khep():
+    # K: level 9-er por abar gramer rasta theke, porer din (taka/khoti thake, battery full)
+    global din, din_banner, battery, aj_aay
+    din += 1
+    battery = 100.0
+    aj_aay = 0
+    level_shuru(1)
+    din_banner = 5.0
+
+
 def abar_shuru():
     # R chaple puro khela notun kore
-    global taka, khoti, auto_chalano, battery, aj_aay
+    global taka, khoti, auto_chalano, battery, aj_aay, din, mot_somoy, mot_jatri, din_banner
+    din, mot_somoy, mot_jatri, din_banner = 1, 0.0, 0, 0.0
     taka = SHURU_TAKA
     aj_aay = 0
     battery = 100.0
@@ -5377,6 +6889,8 @@ def dhakka_khelo(koto, karon, khotir_taka=0):
         dhakka_ghurni = random.choice([-1, 1]) * random.uniform(60, 120)
     khoti += khotir_taka
     kapuni_baki = 0.4
+    global lal_baki
+    lal_baki = 0.35
     khobor_dao("Dhakka! %s  (%d/10)" % (karon, dhakka))
     jatri_kosto()
     if dhakka >= 10 or lifespan <= 0:
@@ -5399,6 +6913,8 @@ def chhera_tar():
     # (y, pash): ekta chhera tar rastar ek pashe pore ache
     if level == 7:
         return [(650.0, 1)]                  # U-loop-er aage (dan lane-e)
+    if level == 9:
+        return [(3450.0, -1)]                # underpass-er pore
     return [(1950.0, -1 if level % 2 else 1)]
 
 
@@ -5604,8 +7120,8 @@ def bidyut_shuru_level():
 
 
 def idle():
-    global ager_somoy, camera_dik, fps, fps_gona, fps_shuru, DEKHA
-    global obostha, level_somoy, khobor_baki, kapuni_baki, pichone_baki
+    global ager_somoy, camera_dik, fps, fps_gona, fps_shuru, DEKHA, DEKHA_LOKKHO
+    global obostha, level_somoy, khobor_baki, kapuni_baki, pichone_baki, goti_dekhano, lal_baki
     ekhon = time.time()
     if ager_somoy is None:
         ager_somoy = ekhon
@@ -5619,18 +7135,25 @@ def idle():
         fps = fps_gona / (ekhon - fps_shuru)
         fps_gona = 0
         fps_shuru = ekhon
-        if fps < 28 and DEKHA > 1000:
-            DEKHA -= 100                 # dhir PC: ektu kom dur porjonto (kintu chokher samne pop na kore)
-        elif fps > 45 and DEKHA < 1600:
-            DEKHA += 100
+        # lokkho ~60 FPS: kom hole dur-er jinish kom (kuasha/dhulo-te dure-r pop chokhe pore na)
+        if fps < 50 and DEKHA_LOKKHO > 1150:
+            DEKHA_LOKKHO -= 100
+        elif fps > 60 and DEKHA_LOKKHO < 1600:
+            DEKHA_LOKKHO += 100
+    # dur-er shima dhire dhire sore (protibar 100 lafiye na: dur-er jinish hothat gayeb hoy na)
+    DEKHA += max(-40.0 * dt, min(40.0 * dt, DEKHA_LOKKHO - DEKHA))
 
     khobor_baki = max(0.0, khobor_baki - dt)
     kapuni_baki = max(0.0, kapuni_baki - dt)
+    lal_baki = max(0.0, lal_baki - dt)
     pichone_baki = max(0.0, pichone_baki - dt)
+    goti_dekhano += (kmh() - goti_dekhano) * min(1.0, dt * 8)   # meter-er kata mosrin
     camera_update(dt)
 
     if obostha == "khela":
         level_somoy += dt
+        global mot_somoy
+        mot_somoy += dt
         battery_update(dt)
         charge_update(dt)
         ura_update(dt)
@@ -5639,6 +7162,8 @@ def idle():
         kaj_update(dt)
         bidyut_update(dt)
         traffic_update(dt)
+        bhasa_update(dt)
+        charge_lekha_update(dt)
         signal_update(dt)
         pedestrian_update(dt)
         chhintai_update(dt)
@@ -5648,6 +7173,9 @@ def idle():
             obostha = "jitse"
         elif level < 9 and gari_y >= GATE_Y + DHOKA_DUR:
             notun_elakay_dhuko()
+    global din_banner
+    if din_banner > 0:
+        din_banner = max(0.0, din_banner - dt)
     glutPostRedisplay()
 
 
@@ -5676,10 +7204,16 @@ def sadharon_key(key):
     if key in (b'r', b'R'):
         abar_shuru()
         return True
+    if obostha == "jitse" and key in (b'b', b'B'):
+        obostha = "hishab"                 # bari firi: din-er hishab dekhe khela shesh
+        return True
+    if obostha == "jitse" and key in (b'k', b'K'):
+        arek_khep()                        # arek khep: abar gram theke, porer din
+        return True
     if key == b'\r':
         if obostha == "shuru":
             level_shuru(1)
-        elif obostha in ("khela_shesh", "jitse"):
+        elif obostha in ("khela_shesh", "jitse", "hishab"):
             abar_shuru()
         return True
     if key in (b'p', b'P'):
@@ -5745,7 +7279,7 @@ def bar(x, y, w, h, bhag, rong, nam):
     chhobi2d(x - 2, y - 2, x + w + 2, y + h + 2, (0.05, 0.05, 0.05))
     chhobi2d(x, y, x + w, y + h, (0.25, 0.25, 0.25), -0.45)
     chhobi2d(x, y, x + w * max(0.0, min(1.0, bhag)), y + h, rong, -0.4)
-    lekha(x, y + h + 6, nam, (1, 1, 1), GLUT_BITMAP_HELVETICA_12)
+    lekha(x, y + h + 6, nam, (1, 1, 1), GLUT_BITMAP_HELVETICA_18)
 
 
 def porda(lines, rong=(0.08, 0.10, 0.14)):
@@ -5761,14 +7295,67 @@ def porda(lines, rong=(0.08, 0.10, 0.14)):
         y -= 30
 
 
+KMH_BHAG = 12.0          # khelar goti / 12 = km/h (sorbochcho 420 -> 35 km/h, asol easy-bike-er moto)
+goti_dekhano = 0.0       # speedometer-e dhire dhire sora km/h
+
+
+def kmh():
+    return abs(gari_goti) / KMH_BHAG
+
+
+def speedometer_aanko(cx, cy, R):
+    # niche dane gol meter: 0-40 km/h, sobuj -> holud -> lal ghor, kata (needle), majhe km/h
+    chhobi2d(cx - R - 14, cy - R * 0.62, cx + R + 14, cy + R + 14, (0.05, 0.06, 0.08), -0.55)
+    SHURU, SHESH, N, MAX = 210.0, -30.0, 28, 40.0
+    v = min(MAX, goti_dekhano)
+    aanka_shuru(GL_QUADS)
+    for i in range(N):
+        a1 = math.radians(SHURU + (SHESH - SHURU) * i / N + 1.2)
+        a2 = math.radians(SHURU + (SHESH - SHURU) * (i + 1) / N - 1.2)
+        f = i / (N - 1.0)
+        if f < 0.55:
+            r = (0.15 + f * 1.4, 0.85, 0.25)
+        elif f < 0.8:
+            r = (0.98, 0.85 - (f - 0.55) * 1.6, 0.12)
+        else:
+            r = (0.95, 0.22, 0.15)
+        if (i + 0.5) / N * MAX > v:
+            r = (r[0] * 0.25, r[1] * 0.25, r[2] * 0.25)       # na-jola ghor
+        rong_dao(*r)
+        r1, r2 = R * 0.74, R
+        bindu(cx + math.cos(a1) * r1, cy + math.sin(a1) * r1, -0.5)
+        bindu(cx + math.cos(a1) * r2, cy + math.sin(a1) * r2, -0.5)
+        bindu(cx + math.cos(a2) * r2, cy + math.sin(a2) * r2, -0.5)
+        bindu(cx + math.cos(a2) * r1, cy + math.sin(a2) * r1, -0.5)
+    # kata
+    a = math.radians(SHURU + (SHESH - SHURU) * v / MAX)
+    ca, sa = math.cos(a), math.sin(a)
+    rong_dao(1.0, 0.95, 0.9)
+    bindu(cx - sa * 3, cy + ca * 3, -0.4)
+    bindu(cx + ca * R * 0.86 - sa * 1, cy + sa * R * 0.86 + ca * 1, -0.4)
+    bindu(cx + ca * R * 0.86 + sa * 1, cy + sa * R * 0.86 - ca * 1, -0.4)
+    bindu(cx + sa * 3, cy - ca * 3, -0.4)
+    aanka_shesh()
+    chhobi2d(cx - 6, cy - 6, cx + 6, cy + 6, (0.85, 0.85, 0.85), -0.35)
+    lekha_rong = (1.0, 0.4, 0.35) if goti_dekhano >= 32 else (1, 1, 1)
+    if gari_goti < -1:
+        lekha(cx - 30, cy - R * 0.42, "R %d" % int(goti_dekhano + 0.5), (1.0, 0.8, 0.3))
+    else:
+        lekha(cx - 10 - (5 if goti_dekhano >= 9.5 else 0), cy - R * 0.42, "%d" % int(goti_dekhano + 0.5), lekha_rong)
+    lekha(cx - 20, cy - R * 0.62 + 4, "km/h", (0.75, 0.75, 0.75))
+
+
 def hud_aanko():
+    tint_chalu(False)              # HUD-er lekha asol rong-e
+    if GOBHIRATA_CHALU:
+        glClear(GL_DEPTH_BUFFER_BIT)   # HUD shob 3D jinisher upore dekhabe
     hud_shuru()
     H, W = JANALA_H, JANALA_W
     boro = GLUT_BITMAP_HELVETICA_18
-    choto = GLUT_BITMAP_HELVETICA_12
+    choto = GLUT_BITMAP_HELVETICA_18
     holud = (1.0, 0.85, 0.2)
     if obostha == "shuru":
-        porda([("TESLA CHAALAI", holud, GLUT_BITMAP_TIMES_ROMAN_24),
+        porda([("TESLA CHAALAI", holud, GLUT_BITMAP_HELVETICA_18),
                ("Apnar shontan-ke Tesla din: no license, no brake!", (1, 1, 1), choto),
                ("W / Up : jore      S / Down : brake      A D / < > : ghoro", (0.9, 0.9, 0.9), choto),
                ("C : camera bodlao    V : pichone dekho    P : thamao", (0.9, 0.9, 0.9), choto),
@@ -5777,23 +7364,24 @@ def hud_aanko():
                ("Enter chepe rastay namun", holud, boro)])
     else:
         # upore baame: level, goti, somoy
-        chhobi2d(0, H - 92, 330, H, (0.06, 0.07, 0.09))
-        lekha(12, H - 26, "Level %d: %s" % (level, LEVEL_NAM[level]), holud, boro)
-        lekha(12, H - 50, "Goti: %d km/h%s   Somoy: %d s" % (int(abs(gari_goti) / 6), "  (R) pichone" if gari_goti < -1 else "",
+        chhobi2d(0, H - 112, 400, H, (0.06, 0.07, 0.09))
+        lekha(12, H - 26, "Level %d: %s   Din %d (%s)" % (level, LEVEL_NAM[level], din, DIN_KAL[kal()].capitalize()),
+              holud, boro)
+        lekha(12, H - 52, "Goti: %d km/h%s   Somoy: %d s" % (int(kmh() + 0.5), "  (R) pichone" if gari_goti < -1 else "",
                                                        int(level_somoy)), (1, 1, 1), choto)
-        lekha(12, H - 70, "Taka: %d (aay %d)   Jatiyo khoti: %d" % (taka, aj_aay, khoti), (1, 1, 1), choto)
-        lekha(12, H - 88, "Dhakka: %d / 10" % dhakka, (1, 0.6, 0.6) if dhakka >= 7 else (1, 1, 1), choto)
+        lekha(12, H - 77, "Taka: %d (aay %d)   Jatiyo khoti: %d" % (taka, aj_aay, khoti), (1, 1, 1), choto)
+        lekha(12, H - 102, "Dhakka: %d / 10" % dhakka, (1, 0.6, 0.6) if dhakka >= 7 else (1, 1, 1), choto)
         # upore dane: lifespan + doorotto
         lr = (0.2, 0.85, 0.3) if lifespan > 50 else ((0.95, 0.75, 0.1) if lifespan > 25 else (0.95, 0.2, 0.15))
-        bar(W - 230, H - 40, 210, 14, lifespan / 100.0, lr, "Lifespan %d%%" % int(lifespan))
-        bar(W - 230, H - 82, 210, 14, (gari_y - 300) / (GATE_Y - 300), (0.25, 0.6, 0.95),
+        bar(W - 250, H - 44, 230, 14, lifespan / 100.0, lr, "Lifespan %d%%" % int(lifespan))
+        bar(W - 250, H - 92, 230, 14, (gari_y - 300) / (GATE_Y - 300), (0.25, 0.6, 0.95),
             "Gontobbo: %d m baki" % max(0, int((GATE_Y - gari_y) / 4)))
         br = (0.2, 0.85, 0.3) if battery > 40 else ((0.95, 0.75, 0.1) if battery > 20 else (0.95, 0.2, 0.15))
-        bar(W - 230, H - 124, 210, 14, battery / 100.0, br, "Battery %d%%%s" % (int(battery),
+        bar(W - 250, H - 140, 230, 14, battery / 100.0, br, "Battery %d%%%s" % (int(battery),
             "  (urche!)" if ura_obostha is not None else ""))
         ss = samner_station()
         if ss is not None and ura_obostha is None:
-            lekha(W - 230, H - 146, "Charge point: %d m samne" % max(0, int((ss - gari_y) / 4)),
+            lekha(W - 250, H - 166, "Charge point: %d m samne" % max(0, int((ss - gari_y) / 4)),
                   (1.0, 0.85, 0.2) if battery < 30 else (0.85, 0.85, 0.85), choto)
         # jatri (taka aay)
         if obostha == "khela" and jatri is not None:
@@ -5821,8 +7409,18 @@ def hud_aanko():
                 lekha(W / 2 - 110, 40, "AUTO ULTE GECHE!", (1.0, 0.4, 0.3), boro)
             elif bidyut_baki > 0:
                 lekha(W / 2 - 60, 40, "SHOCK!", (0.6, 0.85, 1.0) if int(time.time() * 8) % 2 else (1, 1, 1),
-                      GLUT_BITMAP_TIMES_ROMAN_24)
-        lekha(W - 70, 12, "FPS %d" % int(fps), (0.8, 0.8, 0.8), choto)
+                      GLUT_BITMAP_HELVETICA_18)
+        if lal_baki > 0 and obostha == "khela":
+            # dhakka: porda-r charpashe lal frame (blending chara-o sposhto bojha jay)
+            m = 6 + 60 * min(0.35, lal_baki)
+            lal = (0.85, 0.08, 0.06)
+            chhobi2d(0, 0, W, m, lal, -0.3)
+            chhobi2d(0, H - m, W, H, lal, -0.3)
+            chhobi2d(0, 0, m, H, lal, -0.3)
+            chhobi2d(W - m, 0, W, H, lal, -0.3)
+        lekha(W - 85, 12, "FPS %d" % int(fps), (0.8, 0.8, 0.8), choto)
+        if obostha in ("khela", "thama"):
+            speedometer_aanko(W - 110, 110, 78)
         lekha(12, 12, "Camera: %s  (C)" % CAMERA_DHORON[camera_dhoron][4], (0.85, 0.85, 0.85), choto)
         if auto_chalano:
             lekha(W / 2 - 60, 12, "CHEAT: AUTO", (1, 0.4, 0.4), choto)
@@ -5840,8 +7438,8 @@ def hud_aanko():
                 for (i, (k, jol)) in enumerate((("A", not ak), ("D", ak))):
                     kx = W / 2 - 70 + i * 100
                     chhobi2d(kx, H / 2 + 40, kx + 40, H / 2 + 80, (1.0, 0.85, 0.15) if (jol and jhilik) else (0.15, 0.15, 0.18))
-                    lekha(kx + 13, H / 2 + 52, k, (0, 0, 0) if (jol and jhilik) else (1, 1, 1), GLUT_BITMAP_TIMES_ROMAN_24)
-                lekha(W / 2 - 22, H / 2 + 52, "<->", (1, 1, 1), GLUT_BITMAP_TIMES_ROMAN_24)
+                    lekha(kx + 13, H / 2 + 52, k, (0, 0, 0) if (jol and jhilik) else (1, 1, 1), GLUT_BITMAP_HELVETICA_18)
+                lekha(W / 2 - 22, H / 2 + 52, "<->", (1, 1, 1), GLUT_BITMAP_HELVETICA_18)
                 bar(W / 2 - 185, H - 54, 175, 12, min(1.0, police["chhuta"] / 100.0), (0.3, 0.95, 0.4), "Chhutano")
                 bar(W / 2 + 10, H - 54, 175, 12, min(1.0, police["ultano"] / 100.0), (1.0, 0.3, 0.25), "Ultano")
             else:
@@ -5856,22 +7454,39 @@ def hud_aanko():
             chhobi2d(W / 2 - w / 2, H - 140, W / 2 + w / 2, H - 108, (0.06, 0.07, 0.09))
             lekha(W / 2 - w / 2 + 20, H - 130, khobor, holud, boro)
         if obostha == "thama":
-            porda([("THAMANO ACHE", holud, GLUT_BITMAP_TIMES_ROMAN_24),
+            porda([("THAMANO ACHE", holud, GLUT_BITMAP_HELVETICA_18),
                    ("P chepe abar cholun", (1, 1, 1), boro)])
         elif obostha == "khela_shesh":
-            porda([("GAME OVER", (1.0, 0.35, 0.3), GLUT_BITMAP_TIMES_ROMAN_24),
+            porda([("GAME OVER", (1.0, 0.35, 0.3), GLUT_BITMAP_HELVETICA_18),
                    (shesh_karon, (1, 1, 1), boro),
                    ("Level %d    Jatiyo khoti: %d taka" % (level, khoti), (1, 1, 1), choto),
                    ("R chepe abar shuru korun", holud, boro)], (0.16, 0.05, 0.05))
         elif obostha == "jitse":
-            porda([("APNI JITE GECHEN!", (0.4, 1.0, 0.5), GLUT_BITMAP_TIMES_ROMAN_24),
-                   ("Purbachal porjonto Tesla chaliye felechen", (1, 1, 1), boro),
+            porda([("DIN %d SHESH! Purbachal pouchhe gechen" % din, (0.4, 1.0, 0.5), GLUT_BITMAP_HELVETICA_18),
+                   ("Aajker aay: %d taka    Hate: %d taka" % (aj_aay, taka), (1, 1, 1), boro),
                    ("Jatiyo khoti: %d taka" % khoti, (1, 1, 1), choto),
-                   ("R chepe abar khelun", holud, boro)])
+                   ("B : Bari firi (hishab dekhe khela shesh)", holud, boro),
+                   ("K : Arek khep (Din %d, %s - aro kothin)" % (din + 1, DIN_KAL[din % 3].lower()), holud, boro)])
+        elif obostha == "hishab":
+            m = int(mot_somoy)
+            porda([("BARI FIRLAM - AJKER HISHAB", (0.4, 1.0, 0.5), GLUT_BITMAP_HELVETICA_18),
+                   ("Koto din chalalam: %d" % din, (1, 1, 1), boro),
+                   ("Hate taka: %d    Jatri: %d jon" % (taka, mot_jatri), (1, 1, 1), boro),
+                   ("Mot somoy: %d min %d s    Jatiyo khoti: %d taka" % (m // 60, m % 60, khoti), (1, 1, 1), choto),
+                   ("Enter / R chepe notun kore khelun", holud, boro)])
+        if din_banner > 0 and obostha == "khela":
+            w = 360
+            chhobi2d(W / 2 - w / 2 - 4, H / 2 + 96, W / 2 + w / 2 + 4, H / 2 + 184, (0.98, 0.78, 0.12))
+            chhobi2d(W / 2 - w / 2, H / 2 + 100, W / 2 + w / 2, H / 2 + 180, (0.08, 0.10, 0.14), -0.45)
+            t = "DIN %d  -  %s" % (din, DIN_KAL[kal()])
+            lekha(W / 2 - 6 * len(t), H / 2 + 150, t, holud, boro)
+            t2 = "Traffic beshi, police aro druto!"
+            lekha(W / 2 - 5 * len(t2), H / 2 + 116, t2, (1, 1, 1), boro)
     hud_shesh()
 
 
 def show_screen():
+    tint_chalu(True)               # bikel/raat-er rong (din anujayi)
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
     glLoadIdentity()
     glViewport(0, 0, JANALA_W, JANALA_H)
@@ -5880,7 +7495,14 @@ def show_screen():
 
     global bhitore_sajao, dol_bondho
     akash_aanko()                  # akash shobar pichone, tai shoja aanka
+    if GOBHIRATA_CHALU:
+        glClear(GL_DEPTH_BUFFER_BIT)   # akash shob somoy pichone thakuk (depth muche feli)
     painter_shuru(*cam_dekha)      # ekhon theke shob jinish list-e jome
+    global rekord
+    if GOBHIRATA_CHALU:
+        # depth test chalu: OpenGL nijei kache-dur thik kore, tai list-e jomano/sajano lage na,
+        # shob shoja aanka hoy (Python-e sajano-r kaj bad -> FPS onek bare)
+        rekord = False
     porer_elaka = level < 9 and gari_y + DEKHA > GATE_Y - 100
     global CLIP_UPOR
     if porer_elaka:
@@ -5913,11 +7535,122 @@ def show_screen():
     dol_bondho = camera_dhoron in (1, 2) and pichone_baki <= 0
     rickshaw_aanko()
     dol_bondho = False
+    bhasa_aanko()
     bhitore_sajao = False
-    painter_shesh()                # dur theke kache aanka
+    if not GOBHIRATA_CHALU:
+        painter_shesh()            # dur theke kache aanka (shudhu depth test bondho thakle)
 
     hud_aanko()
     glutSwapBuffers()
+
+
+def soja_gl_koro():
+    # Depth test chalu thakle painter-er list kokhono lage na (rekord shob somoy False), tai
+    # amader choto wrapper (bindu, rong_dao ...) protibar "rekord?" check kore shudhu OpenGL-ke
+    # dake. Protita frame-e ~13 hajar bindu - wrapper bad dile Python-er kaj onek kome.
+    global bindu, rong_dao, aanka_shuru, aanka_shesh, mat_dhoro, mat_chharo, sorao, ghorao, boro_koro
+    bindu, rong_dao = glVertex3f, glColor3f
+    aanka_shuru, aanka_shesh = glBegin, glEnd
+    mat_dhoro, mat_chharo = mat_dhoro_gune, mat_chharo_gune
+    sorao, ghorao, boro_koro = sorao_gune, ghorao_gune, boro_koro_gune
+
+
+DIN_KAL = ["SOKAL", "BIKEL", "RAAT"]
+DIN_RONG = [None, (1.06, 0.86, 0.66), (0.30, 0.33, 0.52)]    # rong-er gun (sokal-e kichu na)
+AKASH_RONG = [((0.90, 0.88, 0.80), (0.78, 0.85, 0.92), (0.50, 0.70, 0.92)),     # nich, majh, upor
+              ((0.98, 0.76, 0.50), (0.95, 0.64, 0.42), (0.55, 0.52, 0.70)),
+              ((0.10, 0.12, 0.22), (0.05, 0.07, 0.16), (0.02, 0.03, 0.09))]
+
+
+def kal():
+    # 0 sokal, 1 bikel, 2 raat
+    return (din - 1) % 3
+
+
+def raat():
+    return kal() == 2
+
+
+def rong_tint(r, g, b):
+    # bikel/raat-e shob rong-ke ei gun diye gun kori (alo/lighting lage na, shudhu rong)
+    t = DIN_RONG[kal()]
+    glColor3f(min(1.0, r * t[0]), min(1.0, g * t[1]), min(1.0, b * t[2]))
+
+
+def alo_rong(r0, r1):
+    # batti / headlight (khub ujjol holud-sada): raate-o jole, tint hoy na
+    return r0 >= 0.99 and r1 >= 0.9
+
+
+TINT_ON = False          # ei frame-e rong-e tint lagche kina (box() druto jante pare)
+RONG_EKHON = rong_dao    # ekhonkar rong_dao (box()-er jonno)
+
+
+def tint_chalu(chalu):
+    # 3D aankar somoy tint, HUD aankar somoy na
+    global rong_dao, TINT_ON, RONG_EKHON
+    if not GOBHIRATA_CHALU:
+        return
+    TINT_ON = chalu and kal() != 0
+    rong_dao = rong_tint if TINT_ON else glColor3f
+    RONG_EKHON = rong_dao
+
+
+LOC_STACK = []
+
+
+def mat_dhoro_gune():
+    # koto gobhire glPushMatrix achi gune rakhi: 0 hole box() jane se "jogot"-er (world) x,y,z-e,
+    # tokhon camera-r ulto diker mukh (je mukh dekha-i jay na) aanke na -> onek kom glVertex.
+    # Sathe camera-ke "local" x,y,z-e ana thake (loc_cam), tai ghurano jinish-eo shudhu dekha mukh.
+    global mat_gobhir
+    mat_gobhir += 1
+    LOC_STACK.append(loc_cam)
+    glPushMatrix()
+
+
+def mat_chharo_gune():
+    global mat_gobhir, loc_cam
+    mat_gobhir -= 1
+    loc_cam = LOC_STACK.pop()
+    glPopMatrix()
+
+
+def sorao_gune(x, y, z):
+    global loc_cam
+    glTranslatef(x, y, z)
+    lx, ly, lz = loc_cam
+    loc_cam = (lx - x, ly - y, lz - z)
+
+
+def ghorao_gune(kon, ax, ay, az):
+    global loc_cam
+    glRotatef(kon, ax, ay, az)
+    if kon == 0:
+        return
+    px, py, pz = loc_cam
+    if ax == 0 and ay == 0:
+        # z-ok-er chardike ghora (shobcheye beshi): 2D ghurano
+        r = math.radians(kon) if az > 0 else -math.radians(kon)
+        co, si = math.cos(r), math.sin(r)
+        loc_cam = (co * px + si * py, -si * px + co * py, pz)
+        return
+    l = math.sqrt(ax * ax + ay * ay + az * az)
+    ax, ay, az = ax / l, ay / l, az / l
+    r = math.radians(kon)
+    co, si = math.cos(r), math.sin(r)
+    t = 1 - co
+    r00 = t * ax * ax + co;      r01 = t * ax * ay - si * az; r02 = t * ax * az + si * ay
+    r10 = t * ax * ay + si * az; r11 = t * ay * ay + co;      r12 = t * ay * az - si * ax
+    r20 = t * ax * az - si * ay; r21 = t * ay * az + si * ax; r22 = t * az * az + co
+    loc_cam = (r00 * px + r10 * py + r20 * pz, r01 * px + r11 * py + r21 * pz, r02 * px + r12 * py + r22 * pz)
+
+
+def boro_koro_gune(sx, sy, sz):
+    global loc_cam
+    glScalef(sx, sy, sz)
+    lx, ly, lz = loc_cam
+    loc_cam = (lx / sx if sx else lx, ly / sy if sy else ly, lz / sz if sz else lz)
 
 
 def main():
@@ -5926,6 +7659,9 @@ def main():
     glutInitWindowSize(JANALA_W, JANALA_H)
     glutInitWindowPosition(0, 0)
     glutCreateWindow(b"Tesla Chaalai")
+    if GOBHIRATA_CHALU:
+        glEnable(GL_DEPTH_TEST)        # buX Lab Plan niyom 5: GL_Depth() use kora jabe
+        soja_gl_koro()
 
     glutDisplayFunc(show_screen)
     glutKeyboardFunc(keyboard_listener)

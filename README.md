@@ -14,7 +14,8 @@ Tesla Chaalai - 3D battery rickshaw driving game | CSE423 Computer Graphics Lab 
 |---|---|
 | Enter | khela shuru / porer level |
 | W / Up | jore |
-| S / Down | brake |
+| S / Down | brake (thamle dhore rakhle pichone, ~12 km/h) |
+| Space | shokto brake |
 | A D / Left Right | ghora |
 | C | camera bodlao |
 | V | pichone dekho |
@@ -24,6 +25,19 @@ Tesla Chaalai - 3D battery rickshaw driving game | CSE423 Computer Graphics Lab 
 | E | charging |
 | F | ura / landing |
 | H | horn |
+| K | level 9 jitar por: arek khep (porer din: Din 2 bikel, Din 3 raat) |
+| B | level 9 jitar por: bari firi (ajker hishab) |
 
 ## Levels
-1 Gramer Rasta, 2 Local Bazaar, 3 Uttara, 4 Mirpur, 5 Mohammadpur, 6 Gulshan Traffic Zone, 7 Badda and Flyover, 8 Roadwork Zone, 9 300 Feet / Purbachal
+1 Gramer Rasta, 2 Local Bazaar, 3 Uttara, 4 Mirpur, 5 Mohammadpur, 6 Gulshan Traffic Zone, 7 Badda and U-Loop, 8 Progoti Soroni Roadwork, 9 300 Feet / Purbachal
+
+## Ki ki ache (short)
+- Speedometer (km/h), din/bikel/raat (raate street light, headlight, jola janala)
+- Traffic (bus, BRTC dotola, mohila bus, auto, ulta dike rickshaw), signal, police, jonota
+- Pothchari-ke dhakka dile pore jaoya animation + chalok-er dialogue
+- Elakar nijer chehara: bazar-er dokan, Mirpur metro + Shewrapara station, Gulshan-2 circle,
+  Mohammadpur goli, BRAC campus + main entrance, Badda U-loop, 300 Feet underpass
+
+## Niyom
+- Shudhu Lab 3 template-er OpenGL/GLU/GLUT function (depth test chalu; lighting/texture/blending nei)
+- Font: shudhu GLUT_BITMAP_HELVETICA_18
