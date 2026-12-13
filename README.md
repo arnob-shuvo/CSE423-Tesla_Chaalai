@@ -17,7 +17,7 @@ Tesla Chaalai - 3D battery rickshaw driving game | CSE423 Computer Graphics Lab 
 | S / Down | brake (thamle dhore rakhle pichone, ~12 km/h) |
 | Space | shokto brake |
 | A D / Left Right | ghora |
-| C | camera bodlao |
+| C | camera bodlao: pichon theke / chalok-er chokh / jatri-r seat (passenger seat) / upor theke |
 | V | pichone dekho |
 | P | thamao |
 | R | abar shuru |
@@ -25,6 +25,7 @@ Tesla Chaalai - 3D battery rickshaw driving game | CSE423 Computer Graphics Lab 
 | E | charging |
 | F | ura / landing |
 | H | horn |
+| G | graphics HIGH / LOW (LOW-e beshi FPS) |
 | K | level 9 jitar por: arek khep (porer din: Din 2 bikel, Din 3 raat) |
 | B | level 9 jitar por: bari firi (ajker hishab) |
 
