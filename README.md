@@ -8,6 +8,10 @@ Tesla Chaalai - 3D battery rickshaw driving game | CSE423 Computer Graphics Lab 
 - MD5: `0c6eaa2b9cb0421562e5abf73871ac5c` · Size: 432,911 bytes
 - Chalano: `python Final/CSE423_Sec08_Group9_Tesla_Chaalai.py`
 
+## 📄 Project Specification
+- [`Docs/Tesla_Chaalai_Project_Specification.pdf`](Docs/Tesla_Chaalai_Project_Specification.pdf) — full spec doc (Part 1 + Part 2)
+- [`Docs/Gameplay_Specification.md`](Docs/Gameplay_Specification.md) — Part 2: detailed gameplay specification (how every part of the game works)
+
 Repo-r baki file (`CSE423_Tesla_Chaalai.py`, `Shuvo_Datta_Feature_4-6.py`) purono version, final na.
 
 ## Team
