@@ -8,6 +8,9 @@ Tesla Chaalai - 3D battery rickshaw driving game | CSE423 Computer Graphics Lab 
 - MD5: `0c6eaa2b9cb0421562e5abf73871ac5c` · Size: 432,911 bytes
 - Chalano: `python Final/CSE423_Sec08_Group9_Tesla_Chaalai.py`
 
+## 🎬 Gameplay Demo Video
+- [Google Drive folder: gameplay demonstration video](https://drive.google.com/drive/folders/1RCbtHWSJLHwcw2OhP259L7MXMJHFR5xr?usp=sharing) (about 5 minutes, submitted game file-ta autopilot (X) diye chalano)
+
 ## 📄 Project Specification
 - [`Docs/Tesla_Chaalai_Project_Specification.pdf`](Docs/Tesla_Chaalai_Project_Specification.pdf) — full spec doc (Part 1 + Part 2)
 - [`Docs/Gameplay_Specification.md`](Docs/Gameplay_Specification.md) — Part 2: detailed gameplay specification (how every part of the game works)
@@ -20,7 +23,16 @@ Repo-r baki file (`CSE423_Tesla_Chaalai.py`, `Shuvo_Datta_Feature_4-6.py`) puron
 - Nowrin Tanhiad (23301677) - Feature 7, 8, 9
 
 ## Chalano (run)
-`python CSE423_Tesla_Chaalai.py` (lab-er `OpenGL` folder ek-i folder-e thakte hobe)
+Lab-er `OpenGL` setup folder-ta ekhon repo-tei ache: [`Final/OpenGL/`](Final/OpenGL) (PyOpenGL 3.1.7, Windows-er freeglut DLL soho). Alada kore kichu install korte hobe na, shudhu Python 3 lagbe.
+
+1. Repo download koro (Code → Download ZIP), extract koro.
+2. `Final` folder-e jao, jekhane game file ar `OpenGL` folder pashapashi ache.
+3. Chalao:
+```
+cd Final
+python CSE423_Sec08_Group9_Tesla_Chaalai.py
+```
+`OpenGL` folder-ta game file-er ek-i folder-e thakte hobe, na hole `import OpenGL` kaj korbe na.
 
 ## Controls
 | Key | Kaj |
