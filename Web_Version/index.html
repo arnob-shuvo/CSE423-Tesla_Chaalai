@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Tesla Chaalai web</title>
+<style>
+:root{--bg:#0b0d12;--fg:#e9edf5;--mut:#9aa4b8;--acc:#ffcc33;--btn:rgba(255,255,255,.14);--btnb:rgba(255,255,255,.35)}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#0b0d12;--fg:#e9edf5}}
+:root[data-theme="dark"]{--bg:#0b0d12}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{position:relative;aspect-ratio:16/9;width:min(100vw,calc(100vh*16/9));max-height:100vh}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#load{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg);z-index:5;text-align:center;padding:16px}
+#load h1{margin:0;font-size:28px;letter-spacing:.04em}
+#load p{margin:0;color:var(--mut);max-width:520px}
+#bar{width:min(360px,80vw);height:6px;background:#222833;border-radius:3px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+#fps{position:absolute;left:50%;transform:translateX(-50%);bottom:4px;font:12px ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.45);padding:2px 6px;border-radius:4px;z-index:3;pointer-events:none}
+#snd{position:absolute;left:50%;top:6px;transform:translateX(-50%);z-index:3;cursor:pointer;font-size:18px;background:rgba(0,0,0,.45);border-radius:6px;padding:2px 8px}
+#err{position:absolute;left:8px;right:8px;bottom:8px;background:#5a1010;color:#fff;font:12px ui-monospace,monospace;white-space:pre-wrap;padding:8px;border-radius:6px;z-index:6;display:none;max-height:40%;overflow:auto}
+#touch{display:none}
+body.touch #wrap{flex-direction:column;justify-content:flex-start}
+body.touch #stage{width:min(100vw,calc((100vh - 128px)*16/9))}
+body.touch #touch{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;flex:1;min-height:128px;padding:8px 16px}
+.grp{display:flex;gap:12px}
+.tb{display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--btn);border:1.5px solid var(--btnb);color:#fff;font-weight:600;font-size:12px;height:34px;padding:0 10px;-webkit-tap-highlight-color:transparent;touch-action:none}
+.tb.big{width:76px;height:76px;border-radius:50%;font-size:20px;padding:0}
+.tb.on{background:rgba(255,204,51,.5)}
+#keys{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;flex:1;max-width:620px}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <canvas id="gl" width="1280" height="720"></canvas>
+  <canvas id="tx" width="1280" height="720"></canvas>
+  <div id="fps"></div>
+  <div id="snd" title="Sound on/off">🔊</div>
+  <div id="load"><h1>TESLA CHAALAI</h1><p id="msg">Loading Python in the browser…</p><div id="bar"><i></i></div>
+    <p style="font-size:12px">The real CSE423 game file runs here unchanged (Pyodide); its OpenGL calls are drawn with WebGL, with the same sound effects as the demo video. Tap or press a key once to turn the sound on.</p></div>
+  <div id="err"></div>
+</div>
+<div id="touch">
+    <div class="grp"><div class="tb big" data-k="a">◀</div><div class="tb big" data-k="d">▶</div></div>
+    <div id="keys">
+      <div class="tb" data-k="\r">Enter</div><div class="tb" data-k="h">H horn</div><div class="tb" data-k="e">E charge</div>
+      <div class="tb" data-k="f">F fly</div><div class="tb" data-k="c">C cam</div><div class="tb" data-k="v">V back</div>
+      <div class="tb" data-k="q">Q zoom</div>
+      <div class="tb" data-k="p">P pause</div><div class="tb" data-k="g">G gfx</div><div class="tb" data-k="m">M rain</div>
+      <div class="tb" data-k="n">N night</div><div class="tb" data-k="r">R restart</div><div class="tb" data-k="k">K</div><div class="tb" data-k="b">B</div>
+    </div>
+    <div class="grp"><div class="tb big" data-k=" " style="font-size:12px">Space</div><div class="tb big" data-k="s">S</div><div class="tb big" data-k="w">W</div></div>
+  </div>
+</div>
+<script src="pyodide/pyodide.js"></script>
+<script src="pyodide/python_stdlib.js"></script>
+<script>
+(function(){
+const $=s=>document.querySelector(s);
+const msg=t=>{$('#msg').textContent=t};
+const prog=p=>{$('#bar i').style.width=p+'%'};
+const showErr=e=>{const b=$('#err');b.style.display='block';b.textContent=String(e&&e.message||e).slice(-3000)};
+if(('ontouchstart' in window)||navigator.maxTouchPoints>0) document.body.classList.add('touch');
+
+// ---------- WebGL ----------
+const cv=$('#gl'), gl=cv.getContext('webgl',{antialias:true,depth:true,preserveDrawingBuffer:false});
+const tx=$('#tx').getContext('2d');
+if(!gl){showErr('WebGL not available');return}
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o}
+const pg=gl.createProgram();
+gl.attachShader(pg,sh(gl.VERTEX_SHADER,'attribute vec4 p;attribute vec3 c;varying vec3 v;void main(){gl_Position=p;v=c;}'));
+gl.attachShader(pg,sh(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 v;void main(){gl_FragColor=vec4(clamp(v,0.0,1.0),1.0);}'));
+gl.linkProgram(pg);gl.useProgram(pg);
+const aP=gl.getAttribLocation(pg,'p'),aC=gl.getAttribLocation(pg,'c');
+const vbo=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vbo);
+gl.enableVertexAttribArray(aP);gl.enableVertexAttribArray(aC);
+gl.vertexAttribPointer(aP,4,gl.FLOAT,false,28,0);gl.vertexAttribPointer(aC,3,gl.FLOAT,false,28,16);
+gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.viewport(0,0,1280,720);gl.clearColor(0,0,0,1);
+
+let out=new Float32Array(1<<20), n=0;
+function grow(k){if(n+k*7>out.length){const o=new Float32Array(Math.max(out.length*2,n+k*7));o.set(out.subarray(0,n));out=o}}
+let M=null; // per-matrix MVP, 16 floats each
+function mvp(mats){
+  const cnt=mats.length/32; M=new Float32Array(cnt*16);
+  for(let i=0;i<cnt;i++){const a=i*32+16,b=i*32,o=i*16; // P*MV
+    for(let c=0;c<4;c++)for(let r=0;r<4;r++)
+      M[o+c*4+r]=mats[a+r]*mats[b+c*4]+mats[a+4+r]*mats[b+c*4+1]+mats[a+8+r]*mats[b+c*4+2]+mats[a+12+r]*mats[b+c*4+3];}
+}
+function put(m,x,y,z,r,g,b){const o=m*16;
+  out[n++]=M[o]*x+M[o+4]*y+M[o+8]*z+M[o+12];out[n++]=M[o+1]*x+M[o+5]*y+M[o+9]*z+M[o+13];
+  out[n++]=M[o+2]*x+M[o+6]*y+M[o+10]*z+M[o+14];out[n++]=M[o+3]*x+M[o+7]*y+M[o+11]*z+M[o+15];
+  out[n++]=r;out[n++]=g;out[n++]=b}
+let C=new Float32Array(1<<18); // per vertex r g b matrix-id
+function colours(nv,R){
+  if(C.length<nv*4)C=new Float32Array(nv*8);
+  const nr=R.length/5;
+  for(let j=0;j<nr;j++){const s=(R[j*5]/3)|0,e=j+1<nr?(R[j*5+5]/3)|0:nv;
+    const r=R[j*5+1],g=R[j*5+2],b=R[j*5+3],m=R[j*5+4];
+    for(let v=s;v<e;v++){const o=v*4;C[o]=r;C[o+1]=g;C[o+2]=b;C[o+3]=m}}
+}
+function quads(V,a,b){ // vertex index range [a,b)
+  grow((b-a)*1.5+6);
+  const pv=k=>{const s=k*3,c=k*4;put(C[c+3],V[s],V[s+1],V[s+2],C[c],C[c+1],C[c+2])};
+  for(let i=a;i+3<b;i+=4){if(C[i*4+3]<0)continue;pv(i);pv(i+1);pv(i+2);pv(i);pv(i+2);pv(i+3);}
+}
+const trig={};
+function ring(sl){if(!trig[sl]){const t=[];for(let i=0;i<=sl;i++){const a=2*Math.PI*i/sl;t.push(Math.cos(a),Math.sin(a))}trig[sl]=t}return trig[sl]}
+const CUBE=(()=>{const f=[[0,1,2,3],[4,5,6,7],[0,1,5,4],[2,3,7,6],[1,2,6,5],[0,3,7,4]];
+  const v=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];const o=[];
+  for(const q of f)for(const k of [0,1,2,0,2,3])o.push(...v[q[k]].map(x=>x/2));return o})();
+function shapes(S,a,b){
+  for(let i=a;i<b;i++){const s=i*10,k=S[s],m=S[s+9],r=S[s+6],g=S[s+7],bl=S[s+8];
+    if(k===1){const z=S[s+1];grow(36);for(let j=0;j<108;j+=3)put(m,CUBE[j]*z,CUBE[j+1]*z,CUBE[j+2]*z,r,g,bl)}
+    else if(k===2){const r1=S[s+1],r2=S[s+2],h=S[s+3],sl=Math.max(3,S[s+4]|0),t=ring(sl);grow(sl*6);
+      for(let j=0;j<sl;j++){const c0=t[2*j],s0=t[2*j+1],c1=t[2*j+2],s1=t[2*j+3];
+        put(m,r1*c0,r1*s0,0,r,g,bl);put(m,r1*c1,r1*s1,0,r,g,bl);put(m,r2*c1,r2*s1,h,r,g,bl);
+        put(m,r1*c0,r1*s0,0,r,g,bl);put(m,r2*c1,r2*s1,h,r,g,bl);put(m,r2*c0,r2*s0,h,r,g,bl)}}
+    else if(k===3){const R=S[s+1],sl=Math.max(3,S[s+2]|0),st=Math.max(2,S[s+3]|0),t=ring(sl);grow(sl*st*6);
+      for(let p=0;p<st;p++){const f0=Math.PI*p/st-Math.PI/2,f1=Math.PI*(p+1)/st-Math.PI/2;
+        const z0=R*Math.sin(f0),z1=R*Math.sin(f1),q0=R*Math.cos(f0),q1=R*Math.cos(f1);
+        for(let j=0;j<sl;j++){const c0=t[2*j],s0=t[2*j+1],c1=t[2*j+2],s1=t[2*j+3];
+          put(m,q0*c0,q0*s0,z0,r,g,bl);put(m,q0*c1,q0*s1,z0,r,g,bl);put(m,q1*c1,q1*s1,z1,r,g,bl);
+          put(m,q0*c0,q0*s0,z0,r,g,bl);put(m,q1*c1,q1*s1,z1,r,g,bl);put(m,q1*c0,q1*s0,z1,r,g,bl)}}}
+  }
+}
+function flush(){if(!n)return;gl.bufferData(gl.ARRAY_BUFFER,out.subarray(0,n),gl.STREAM_DRAW);gl.drawArrays(gl.TRIANGLES,0,n/7);n=0}
+let frames=0;
+window.glRender=function(Vp,Rp,Sp,Mp,Segp,Txp){
+  const vb=Vp.getBuffer('f32'),rb=Rp.getBuffer('f32'),sb=Sp.getBuffer('f32'),mb=Mp.getBuffer('f32');
+  try{
+    const V=vb.data,S=sb.data;mvp(mb.data);colours(V.length/3,rb.data);
+    const seg=Segp.toJs();seg.push([V.length/3,S.length/10]);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    let va=0,sa=0;
+    for(let i=0;i<seg.length;i++){const [vb2,sb2]=seg[i];
+      if(i>0)gl.clear(gl.DEPTH_BUFFER_BIT);
+      n=0;quads(V,va,vb2);shapes(S,sa,sb2);flush();va=vb2;sa=sb2;}
+  }finally{vb.release();rb.release();sb.release();mb.release()}
+  tx.clearRect(0,0,1280,720);tx.font='18px Helvetica, Arial, sans-serif';tx.textBaseline='alphabetic';
+  const T=Txp.toJs();
+  for(const [x,y,r,g,b,s] of T){if(!s)continue;
+    tx.fillStyle=`rgb(${Math.min(255,r*255|0)},${Math.min(255,g*255|0)},${Math.min(255,b*255|0)})`;tx.fillText(s,x,y)}
+  frames++;
+};
+
+// ---------- sound: same design as the demo video's soundtrack, played live ----------
+const AC=window.AudioContext||window.webkitAudioContext;let actx=null,master=null,muted=false;const SFX={};let L=null;
+function mk(d,f){const n=Math.floor(SR*d),b=actx.createBuffer(1,n,SR),x=b.getChannelData(0);for(let i=0;i<n;i++)x[i]=f(i/SR,i);return b}
+const SR=44100,sgn=Math.sign,sin=Math.sin,exp=Math.exp,PI2=2*Math.PI;
+function gauss(){let u=0,v=0;while(!u)u=Math.random();v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(PI2*v)}
+function env(d,a,r){return t=>Math.min(1,t/a)*Math.min(1,Math.max(0,d-t)/r)}
+function notes(fs,gap,d,len,fn){return mk(len,t=>{let s=0;for(let i=0;i<fs.length;i++){const u=t-gap*i;if(u>=0&&u<d)s+=fn(fs[i],u)}return s})}
+function buildSfx(){
+  const h=(d)=>{const e=env(d,.01,.02);return t=>(sgn(sin(PI2*420*t))*.22+sgn(sin(PI2*530*t))*.18)*e(t)};
+  const h1=h(.18),h2=h(.3);
+  SFX.horn=mk(.56,t=>t<.18?h1(t):t<.26?0:h2(t-.26));
+  SFX.coin=mk(.7,t=>(.3*sin(PI2*1320*t)+.18*sin(PI2*1980*t))*exp(-t*6));
+  SFX.crash=mk(.8,t=>.45*gauss()*exp(-t*7)+.6*sin(PI2*70*t)*exp(-t*9));
+  SFX.pop=mk(.12,t=>.25*sin(PI2*(600*t+900*t*t/(2*.12)))*exp(-t*30));
+  const bl=t=>(.25*sin(PI2*1760*t)+.12*sin(PI2*2640*t))*exp(-t*4);
+  SFX.bell=mk(.9,t=>bl(t)+(t>=.15?bl(t-.15):0));
+  SFX.chime=notes([523,659,784,1047],.12,.6,1.2,(f,u)=>.2*sin(PI2*f*u)*exp(-u*5));
+  SFX.win=notes([523,659,784,659,784,1047],.2,.7,2.6,(f,u)=>.22*(sin(PI2*f*u)+.3*sin(2*PI2*f*u))*exp(-u*3.5));
+  SFX.lose=notes([392,349,311,262],.35,.8,2.2,(f,u)=>.22*sgn(sin(PI2*f*u))*.5*exp(-u*3));
+  SFX.zap=mk(.6,t=>.3*sgn(sin(PI2*(80+40*sin(PI2*30*t))*t))*(.5+.5*Math.random())*exp(-t*4));
+  {let w=new Float32Array(Math.floor(SR*1.5)),acc=0;const raw=w.map(()=>gauss());for(let i=0;i<w.length;i++){acc+=raw[i]-(i>=30?raw[i-30]:0);w[i]=acc/30}
+   SFX.whoosh=mk(1.5,(t,i)=>.5*w[i]*sin(Math.PI*t/1.5))}
+}
+function loopBuf(d,f){const b=mk(d,f);return b}
+function startLayers(){
+  // motor: electric whine whose pitch follows the speed (70 Hz + 0.5 per speed unit), plus a little road rumble
+  const mg=actx.createGain();mg.gain.value=0;mg.connect(bus);const os=[];
+  for(const [m,a] of [[1,.10],[2,.05],[3.05,.02]]){const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=70*m;g.gain.value=a;o.connect(g);g.connect(mg);o.start();os.push([o,m])}
+  const nz=(()=>{let acc=0,q=[];return mk(2,()=>{const x=gauss();q.push(x);acc+=x;if(q.length>20)acc-=q.shift();return acc/20})})();
+  const rg=actx.createGain();rg.gain.value=0;rg.connect(bus);const rs=actx.createBufferSource();rs.buffer=nz;rs.loop=true;rs.connect(rg);rs.start();
+  // rain: smoothed noise plus drops
+  const rain=(()=>{let q=[],acc=0;const b=mk(3,()=>{const x=gauss();q.push(x);acc+=x;if(q.length>8)acc-=q.shift();return acc/8*.18});const x=b.getChannelData(0);
+    for(let k=0;k<x.length/300;k++){const o=Math.floor(Math.random()*(x.length-400)),gn=.05+.2*Math.random();for(let j=0;j<300;j++)x[o+j]+=exp(-j/40)*gn*gauss()}return b})();
+  let ph=0;const police=mk(5,t=>{ph+=PI2*(700+300*sin(PI2*1.2*t))/SR;return .12*sin(ph)});
+  let ph2=0;const amb=mk(1.25,t=>{ph2+=PI2*((t*1.6)%1<.5?960:770)/SR;return .09*sgn(sin(ph2))});
+  const lay={};for(const [k,b] of [['rain',rain],['police',police],['amb',amb]]){const g=actx.createGain();g.gain.value=0;g.connect(bus);const s=actx.createBufferSource();s.buffer=b;s.loop=true;s.connect(g);s.start();lay[k]=g}
+  L={mg,os,rg,lay,vs:[]};
+}
+let bus=null;
+try{actx=new AC({sampleRate:SR})}catch(e){try{actx=new AC()}catch(e2){}}
+if(actx){master=actx.createGain();master.connect(actx.destination);
+  // the video's mix goes through tanh(x*1.2)*0.8: the same soft limiter here
+  const ws=actx.createWaveShaper(),cv=new Float32Array(2049);for(let i=0;i<cv.length;i++){const x=(i/1024-1)*1.5;cv[i]=Math.tanh(x*1.2)*.8}
+  ws.curve=cv;bus=actx.createGain();bus.gain.value=1/1.5;bus.connect(ws);ws.connect(master);}
+window.sfxPlay=function(n){if(!actx||!SFX[n])return;const s=actx.createBufferSource();s.buffer=SFX[n];s.connect(bus);s.start()};
+window.sfxState=function(v,rain,police,amb){if(!L)return;const now=actx.currentTime;
+  L.vs.push(v);if(L.vs.length>5)L.vs.shift();const vs=L.vs.reduce((a,b)=>a+b,0)/L.vs.length;
+  for(const [o,m] of L.os)o.frequency.setTargetAtTime((70+vs*.5)*m,now,.03);
+  L.mg.gain.setTargetAtTime(Math.min(1,Math.max(0,vs/60)),now,.05);
+  L.rg.gain.setTargetAtTime(.015*Math.min(1,Math.max(0,vs/150)),now,.05);
+  L.lay.rain.gain.setTargetAtTime(rain?1:0,now,.17);L.lay.police.gain.setTargetAtTime(police?1:0,now,.17);L.lay.amb.gain.setTargetAtTime(amb?1:0,now,.17)};
+// character voice lines (Gemini TTS), one at a time
+const VOICES=["r_student","r_michil","r_aicamera","r_brishti","r_ghumamu","r_tantesi","r_charge","r_license","driver_lagse","masud1","masud2","police_lalbatti","fota_chehara","fota_bairkor","fota_ordhek","fota_dhur"];
+const VB={};let vNow=null;
+function loadVoices(){if(!actx)return;for(const v of VOICES)fetch('voice/'+v+'.mp3').then(r=>r.arrayBuffer()).then(b=>actx.decodeAudioData(b)).then(d=>{VB[v]=d}).catch(e=>console.log('voice',v,e))}
+window.voicePlay=function(n,delay){if(!actx||!VB[n])return;if(vNow){try{vNow.stop()}catch(e){}}
+  const s=actx.createBufferSource(),g=actx.createGain();g.gain.value=1.1;s.buffer=VB[n];s.connect(g);g.connect(master);s.start(actx.currentTime+(delay||0));vNow=s};
+function unlock(){if(actx&&actx.state!=='running')actx.resume()}
+addEventListener('pointerdown',unlock);addEventListener('keydown',unlock);
+function setMute(m){muted=m;if(master)master.gain.value=m?0:1;$('#snd').textContent=m?'🔇':'🔊'}
+
+// ---------- Python ----------
+function stdlibBlob(){const s=atob(window.PY_STDLIB_B64),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);
+  window.PY_STDLIB_B64=null;return URL.createObjectURL(new Blob([u],{type:'application/zip'}))}
+let shim=null, running=false, last=performance.now();
+async function boot(){
+  try{
+    prog(10);msg('Loading Python (about 10 MB, first time only)…');
+    const py=await loadPyodide({indexURL:new URL("pyodide/",location.href).href,stdLibURL:stdlibBlob()});
+    prog(70);msg('Loading the game file…');
+    const get=f=>fetch(f).then(r=>{if(!r.ok)throw f+' '+r.status;return r.text()});
+    const [g,s,snd]=await Promise.all(['game.txt','glshim.txt','sound_web.txt'].map(get));
+    py.FS.mkdirTree('/game');py.FS.writeFile('/game/CSE423_Sec08_Group9_Tesla_Chaalai.py',g);py.FS.writeFile('/game/glshim.py',s);
+    py.FS.writeFile('/game/sound_web.py',snd);
+    prog(80);msg('Making the sound effects…');await new Promise(r=>setTimeout(r,30));
+    if(actx){try{buildSfx();startLayers();loadVoices()}catch(e){console.log('sound off:',e)}}
+    prog(90);msg('Starting the game…');
+    await py.runPythonAsync('import sys\nsys.path.insert(0,"/game")\nimport glshim, sound_web\nimport CSE423_Sec08_Group9_Tesla_Chaalai as game\nsound_web.attach(game)\ngame.main()');
+    shim=py.pyimport("glshim");
+    prog(100);$('#load').style.display='none';running=true;requestAnimationFrame(loop);
+  }catch(e){showErr(e)}
+}
+function loop(){
+  if(!running)return;
+  try{shim.tick()}catch(e){running=false;showErr(e);return}
+  const t=performance.now();if(t-last>1000){$('#fps').textContent=Math.round(frames*1000/(t-last))+' FPS';frames=0;last=t}
+  requestAnimationFrame(loop);
+}
+// ---------- input ----------
+const SPECIAL={ArrowUp:101,ArrowDown:103,ArrowLeft:100,ArrowRight:102};
+addEventListener('keydown',e=>{if(!shim)return;
+  if(SPECIAL[e.key]){shim.special(SPECIAL[e.key]);e.preventDefault();return}
+  let k=e.key==='Enter'?'\r':e.key==='Escape'?'\x1b':e.key==='Backspace'?'\b':e.key;
+  if(k.length===1){shim.key(k);e.preventDefault()}
+});
+for(const b of document.querySelectorAll('[data-k]')){
+  let tmo=null,iv=null;const k=b.dataset.k==='\\r'?'\r':b.dataset.k;
+  const fire=()=>{if(shim)try{shim.key(k)}catch(e){showErr(e)}};
+  const up=e=>{clearTimeout(tmo);clearInterval(iv);b.classList.remove('on')};
+  b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);b.classList.add('on');fire();
+    tmo=setTimeout(()=>{iv=setInterval(fire,33)},400)});
+  b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);
+}
+addEventListener('pointerdown',()=>window.focus());
+$('#snd').addEventListener('pointerdown',e=>{e.stopPropagation();unlock();setMute(!muted)});
+boot();
+})();
+</script>
+</body>
+</html>

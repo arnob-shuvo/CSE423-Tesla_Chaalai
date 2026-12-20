@@ -1,0 +1,79 @@
+# Web sound for Tesla Chaalai: the same sound design as the demo video's soundtrack (h/sfx.py),
+# played live with Web Audio. The game file is not changed: this only wraps idle() and horn_bajao()
+# from outside, the same way Tesla_Chaalai_Sound.py does, and reads the game's state each frame.
+import js
+
+ager = {}
+horn_chap = [False]
+seen_bhasa = set()
+
+# voice lines (Gemini TTS, Bangla) keyed by what the game shows on screen
+CHALOK_VOICE = {"MAMA, STUDENT HOILE": "r_student", "ABAR MICHIL, MAMA!": "r_michil",
+                "AI CAMERA CHOLCHE TATE KI,": "r_aicamera", "BRISHTI-TE O TESLA CHOLE,": "r_brishti",
+                "TORE MAIRA AMI GHUMAMU,": "r_ghumamu", "AMI TANTESI,": "r_tantesi"}
+BHASA_VOICE = {"AMAR CHARGE,": "r_charge", "EKTU LAGSE, TATE KI HOISE?": "driver_lagse"}
+KHOBOR_VOICE = [("Lal batti bhangso", "police_lalbatti"), ("chor chor bhab", "fota_chehara"),
+                ("Ja ache bair kor", "fota_bairkor"), ("Ordhek raikha gelam", "fota_ordhek"),
+                ("Dhur mia", "fota_dhur")]
+
+
+def obostha(g):
+    ck = g.chalok_kotha
+    a = g.ambulance
+    return dict(L=g.level, v=abs(g.gari_goti), taka=g.taka, dh=g.dhakka, kh=g.khoti, rain=bool(g.brishti),
+                ck=(ck[0] if ck else None), kb=(g.khobor if g.khobor_baki > 0 else ""), police=g.police is not None,
+                amb=(a is not None and abs(a["y"] - g.gari_y) < 500), ura=g.ura_obostha, st=g.obostha,
+                jatri=g.jatri is not None, masud=g.masud_gona)
+
+
+def update(g):
+    e = obostha(g)
+    khela = e["st"] == "khela"
+    js.sfxState(e["v"] if khela else 0.0, e["rain"] and e["st"] in ("khela", "thama"),
+                e["police"] and khela, e["amb"] and khela)
+    p = ager.get("e")
+    if horn_chap[0]:
+        js.sfxPlay("horn"); horn_chap[0] = False
+    if p is not None:
+        if e["taka"] > p["taka"]: js.sfxPlay("coin")
+        if e["dh"] > p["dh"] or e["kh"] > p["kh"]: js.sfxPlay("crash")
+        if e["ck"] and e["ck"] != p["ck"]: js.sfxPlay("pop")
+        if e["jatri"] and not p["jatri"]: js.sfxPlay("bell")
+        if e["L"] != p["L"]: js.sfxPlay("chime")
+        if e["st"] == "jitse" and p["st"] != "jitse": js.sfxPlay("win")
+        if e["st"] == "khela_shesh" and p["st"] != "khela_shesh": js.sfxPlay("lose")
+        if "shock" in e["kb"].lower() and "shock" not in p["kb"].lower(): js.sfxPlay("zap")
+        if e["ura"] == "uthche" and p["ura"] != "uthche": js.sfxPlay("whoosh")
+        # voices
+        if e["ck"] and e["ck"] != p["ck"] and e["ck"] in CHALOK_VOICE: js.voicePlay(CHALOK_VOICE[e["ck"]], 0)
+        if e["kb"] and e["kb"] != p["kb"]:
+            for key, v in KHOBOR_VOICE:
+                if key in e["kb"]:
+                    js.voicePlay(v, 0)
+        if e["masud"] > p["masud"]: js.voicePlay("masud1" if (e["masud"] - 1) % 2 == 0 else "masud2", 0)
+        if e["st"] == "khela_shesh" and p["st"] != "khela_shesh": js.voicePlay("r_license", 2.4)
+    ekhon = set()
+    for b in g.bhasa_lekha:  # a floating line that was not there last frame is new
+        ekhon.add(id(b))
+        if id(b) not in seen_bhasa and b["text"] in BHASA_VOICE:
+            js.voicePlay(BHASA_VOICE[b["text"]], 0)
+    seen_bhasa.clear(); seen_bhasa.update(ekhon)
+    ager["e"] = e
+
+
+def attach(g):
+    asol_idle, asol_horn = g.idle, g.horn_bajao
+
+    def idle_shobdo_shoho():
+        asol_idle()
+        try:
+            update(g)
+        except Exception as ex:  # a sound problem must never stop the game
+            print("Sound error:", ex)
+
+    def horn_shobdo_shoho(*a, **k):
+        horn_chap[0] = True
+        return asol_horn(*a, **k)
+
+    g.idle = idle_shobdo_shoho
+    g.horn_bajao = horn_shobdo_shoho

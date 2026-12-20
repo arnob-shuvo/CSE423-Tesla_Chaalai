@@ -1,0 +1,189 @@
+# Browser stand-in for the few PyOpenGL / GLU / GLUT functions Tesla Chaalai uses.
+# The game file is loaded unchanged; these functions record what it draws and hand
+# one batch per frame to WebGL in JavaScript.
+import sys, types, math, array
+import js
+from pyodide.ffi import create_proxy
+
+GL_QUADS = 7; GL_COLOR_BUFFER_BIT = 0x4000; GL_DEPTH_BUFFER_BIT = 0x100; GL_DEPTH_TEST = 0x0B71
+GL_MODELVIEW = 0x1700; GL_PROJECTION = 0x1701
+GLUT_RGB = 0; GLUT_DOUBLE = 2; GLUT_DEPTH = 16
+GLUT_KEY_LEFT = 100; GLUT_KEY_UP = 101; GLUT_KEY_RIGHT = 102; GLUT_KEY_DOWN = 103
+GLUT_BITMAP_HELVETICA_18 = 18
+GLUT_LEFT_BUTTON = 0; GLUT_RIGHT_BUTTON = 2; GLUT_DOWN = 0; GLUT_UP = 1
+
+VL = []                   # x y z per vertex (quads), plain list is fastest to append
+RUNS = []                 # vertex-index r g b matrix-id whenever colour or matrix changes
+SH = array.array("f")     # kind a b c d e r g b matrix-id per shape
+MATS = array.array("f")   # 16 modelview + 16 projection per matrix id
+SEG = []                  # depth-clear points: (vertex count, shape count)
+TXT = []                  # [x, y, r, g, b, text]
+st = {"col": (1.0, 1.0, 1.0), "mode": GL_MODELVIEW, "mid": -1, "b": -1}
+I = [1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0]
+MV = [I[:]]; PR = [I[:]]
+cb = {}
+flags = {"redisplay": False}
+
+
+def _cur():
+    return MV if st["mode"] == GL_MODELVIEW else PR
+
+
+def _mul(a, b):  # column-major a*b
+    r = [0.0] * 16
+    for c in range(4):
+        b0, b1, b2, b3 = b[c * 4], b[c * 4 + 1], b[c * 4 + 2], b[c * 4 + 3]
+        r[c * 4] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3
+        r[c * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3
+        r[c * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3
+        r[c * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3
+    return r
+
+
+def _apply(m):
+    s = _cur(); s[-1] = _mul(s[-1], m); st["mid"] = -1
+
+
+def _mid():
+    if st["mid"] < 0:
+        MATS.extend(MV[-1]); MATS.extend(PR[-1]); st["mid"] = len(MATS) // 32 - 1
+    return st["mid"]
+
+
+def glMatrixMode(m): st["mode"] = m
+def glLoadIdentity(): _cur()[-1] = I[:]; st["mid"] = -1
+def glPushMatrix(): s = _cur(); s.append(s[-1][:])
+def glPopMatrix():
+    s = _cur()
+    if len(s) > 1: s.pop()
+    st["mid"] = -1
+
+
+def glTranslatef(x, y, z):
+    m = _cur()[-1]
+    m[12] += m[0] * x + m[4] * y + m[8] * z; m[13] += m[1] * x + m[5] * y + m[9] * z
+    m[14] += m[2] * x + m[6] * y + m[10] * z; m[15] += m[3] * x + m[7] * y + m[11] * z
+    st["mid"] = -1
+
+
+def glScalef(x, y, z):
+    m = _cur()[-1]
+    for i in range(4): m[i] *= x; m[4 + i] *= y; m[8 + i] *= z
+    st["mid"] = -1
+
+
+def glRotatef(a, x, y, z):
+    l = math.sqrt(x * x + y * y + z * z) or 1.0; x /= l; y /= l; z /= l
+    c = math.cos(math.radians(a)); s = math.sin(math.radians(a)); t = 1 - c
+    _apply([t * x * x + c, t * x * y + s * z, t * x * z - s * y, 0, t * x * y - s * z, t * y * y + c, t * y * z + s * x, 0,
+            t * x * z + s * y, t * y * z - s * x, t * z * z + c, 0, 0, 0, 0, 1])
+
+
+def gluPerspective(fovy, asp, n, f):
+    k = 1.0 / math.tan(math.radians(fovy) / 2)
+    _apply([k / asp, 0, 0, 0, 0, k, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0])
+
+
+def gluOrtho2D(l, r, b, t):
+    _apply([2 / (r - l), 0, 0, 0, 0, 2 / (t - b), 0, 0, 0, 0, -1, 0, -(r + l) / (r - l), -(t + b) / (t - b), 0, 1])
+
+
+def gluLookAt(ex, ey, ez, cx, cy, cz, ux, uy, uz):
+    fx, fy, fz = cx - ex, cy - ey, cz - ez
+    l = math.sqrt(fx * fx + fy * fy + fz * fz) or 1.0; fx /= l; fy /= l; fz /= l
+    sx, sy, sz = fy * uz - fz * uy, fz * ux - fx * uz, fx * uy - fy * ux
+    l = math.sqrt(sx * sx + sy * sy + sz * sz) or 1.0; sx /= l; sy /= l; sz /= l
+    ux2, uy2, uz2 = sy * fz - sz * fy, sz * fx - sx * fz, sx * fy - sy * fx
+    _apply([sx, ux2, -fx, 0, sy, uy2, -fy, 0, sz, uz2, -fz, 0, 0, 0, 0, 1])
+    glTranslatef(-ex, -ey, -ez)
+
+
+_vext = VL.extend
+_rext = RUNS.extend
+
+
+def glColor3f(r, g, b):
+    st["col"] = (r, g, b); _rext((len(VL), r, g, b, st["b"]))
+
+
+def glBegin(mode):
+    m = _mid(); st["b"] = m; c = st["col"]; _rext((len(VL), c[0], c[1], c[2], m))
+
+
+def glVertex3f(x, y, z):
+    _vext((x, y, z))
+
+
+def glEnd(): pass
+def glViewport(*a): pass
+def glPointSize(*a): pass
+def glEnable(*a): pass
+
+
+def glClear(bits):
+    if bits & GL_COLOR_BUFFER_BIT:
+        del VL[:]; del RUNS[:]; del SH[:]; del MATS[:]; SEG.clear(); TXT.clear(); st["mid"] = -1; st["b"] = -1
+    elif bits & GL_DEPTH_BUFFER_BIT:
+        SEG.append((len(VL) // 3, len(SH) // 10))
+
+
+def gluNewQuadric(): return object()
+
+
+def _shape(k, a, b=0.0, c=0.0, d=0.0, e=0.0):
+    col = st["col"]; SH.extend((k, a, b, c, d, e, col[0], col[1], col[2], _mid()))
+
+
+def glutSolidCube(s): _shape(1, s)
+def gluCylinder(q, r1, r2, h, sl, stk): _shape(2, r1, r2, h, sl, stk)
+def gluSphere(q, r, sl, stk): _shape(3, r, sl, stk)
+
+
+def glRasterPos2f(x, y):
+    m = _mul(PR[-1], MV[-1])
+    cx = m[0] * x + m[4] * y + m[12]; cy = m[1] * x + m[5] * y + m[13]; w = m[3] * x + m[7] * y + m[15] or 1.0
+    c = st["col"]; TXT.append([(cx / w + 1) * 640, (1 - cy / w) * 360, c[0], c[1], c[2], ""])
+
+
+def glutBitmapCharacter(font, ch):
+    if TXT: TXT[-1][5] += chr(ch)
+
+
+def glutSwapBuffers():
+    js.glRender(array.array("f", VL), array.array("f", RUNS), SH, MATS, [list(s) for s in SEG], TXT)
+
+
+def glutPostRedisplay(): flags["redisplay"] = True
+def glutInit(*a): pass
+def glutInitDisplayMode(*a): pass
+def glutInitWindowSize(*a): pass
+def glutInitWindowPosition(*a): pass
+def glutCreateWindow(*a): return 1
+def glutDisplayFunc(f): cb["display"] = f
+def glutIdleFunc(f): cb["idle"] = f
+def glutKeyboardFunc(f): cb["key"] = f
+def glutSpecialFunc(f): cb["special"] = f
+def glutMouseFunc(f): cb["mouse"] = f
+def glutMainLoop(): pass
+
+
+def tick():
+    if "idle" in cb: cb["idle"]()
+    if flags["redisplay"] and "display" in cb:
+        flags["redisplay"] = False; cb["display"]()
+
+
+def key(k):
+    if "key" in cb: cb["key"](k.encode("latin-1"), 0, 0)
+
+
+def special(k):
+    if "special" in cb: cb["special"](k, 0, 0)
+
+
+names = {k: v for k, v in dict(globals()).items() if k.startswith(("gl", "GL", "GLU", "glu", "glut", "GLUT"))}
+pkg = types.ModuleType("OpenGL"); pkg.ERROR_CHECKING = False; pkg.__path__ = []
+sys.modules["OpenGL"] = pkg
+for sub in ("GL", "GLU", "GLUT"):
+    m = types.ModuleType("OpenGL." + sub); m.__dict__.update(names); m.__all__ = list(names)
+    sys.modules["OpenGL." + sub] = m; setattr(pkg, sub, m)
