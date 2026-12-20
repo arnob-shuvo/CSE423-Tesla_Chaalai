@@ -191,6 +191,9 @@ function buildSfx(){
   SFX.win=notes([523,659,784,659,784,1047],.2,.7,2.6,(f,u)=>.22*(sin(PI2*f*u)+.3*sin(2*PI2*f*u))*exp(-u*3.5));
   SFX.lose=notes([392,349,311,262],.35,.8,2.2,(f,u)=>.22*sgn(sin(PI2*f*u))*.5*exp(-u*3));
   SFX.zap=mk(.6,t=>.3*sgn(sin(PI2*(80+40*sin(PI2*30*t))*t))*(.5+.5*Math.random())*exp(-t*4));
+  // charger: plug-in clunk with sparks, unplug click with a falling blip
+  SFX.plug=mk(.5,t=>.5*sin(PI2*90*t)*exp(-t*18)+(t<.35?.28*gauss()*exp(-t*9)*(Math.random()<.35?1:.15):0)+.12*sgn(sin(PI2*(120+600*t)*t))*exp(-t*6));
+  SFX.unplug=mk(.35,t=>.35*gauss()*exp(-t*60)+.18*sin(PI2*(900-1800*t)*t)*exp(-t*8));
   {let w=new Float32Array(Math.floor(SR*1.5)),acc=0;const raw=w.map(()=>gauss());for(let i=0;i<w.length;i++){acc+=raw[i]-(i>=30?raw[i-30]:0);w[i]=acc/30}
    SFX.whoosh=mk(1.5,(t,i)=>.5*w[i]*sin(Math.PI*t/1.5))}
 }
@@ -206,7 +209,10 @@ function startLayers(){
     for(let k=0;k<x.length/300;k++){const o=Math.floor(Math.random()*(x.length-400)),gn=.05+.2*Math.random();for(let j=0;j<300;j++)x[o+j]+=exp(-j/40)*gn*gauss()}return b})();
   let ph=0;const police=mk(5,t=>{ph+=PI2*(700+300*sin(PI2*1.2*t))/SR;return .12*sin(ph)});
   let ph2=0;const amb=mk(1.25,t=>{ph2+=PI2*((t*1.6)%1<.5?960:770)/SR;return .09*sgn(sin(ph2))});
-  const lay={};for(const [k,b] of [['rain',rain],['police',police],['amb',amb]]){const g=actx.createGain();g.gain.value=0;g.connect(bus);const s=actx.createBufferSource();s.buffer=b;s.loop=true;s.connect(g);s.start();lay[k]=g}
+  const lay={};// charging: electric hum (100 Hz mains buzz) with random crackles
+  const chg=(()=>{const b=mk(2,t=>.07*sgn(sin(PI2*100*t))*.6+.05*sin(PI2*200*t)+.03*sin(PI2*300*t));const x=b.getChannelData(0);
+    for(let k=0;k<26;k++){const o=Math.floor(Math.random()*(x.length-900)),gn=.1+.25*Math.random();for(let j=0;j<900;j++)x[o+j]+=gn*gauss()*exp(-j/120)}return b})();
+  for(const [k,b] of [['rain',rain],['police',police],['amb',amb],['charge',chg]]){const g=actx.createGain();g.gain.value=0;g.connect(bus);const s=actx.createBufferSource();s.buffer=b;s.loop=true;s.connect(g);s.start();lay[k]=g}
   L={mg,os,rg,lay,vs:[]};
 }
 let bus=null;
@@ -216,14 +222,14 @@ if(actx){master=actx.createGain();master.connect(actx.destination);
   const ws=actx.createWaveShaper(),cv=new Float32Array(2049);for(let i=0;i<cv.length;i++){const x=(i/1024-1)*1.5;cv[i]=Math.tanh(x*1.2)*.8}
   ws.curve=cv;bus=actx.createGain();bus.gain.value=1/1.5;bus.connect(ws);ws.connect(master);}
 window.sfxPlay=function(n){if(!actx||!SFX[n])return;const s=actx.createBufferSource();s.buffer=SFX[n];s.connect(bus);s.start()};
-window.sfxState=function(v,rain,police,amb){if(!L)return;const now=actx.currentTime;
+window.sfxState=function(v,rain,police,amb,charge){if(!L)return;const now=actx.currentTime;
   L.vs.push(v);if(L.vs.length>5)L.vs.shift();const vs=L.vs.reduce((a,b)=>a+b,0)/L.vs.length;
   for(const [o,m] of L.os)o.frequency.setTargetAtTime((70+vs*.5)*m,now,.03);
   L.mg.gain.setTargetAtTime(Math.min(1,Math.max(0,vs/60)),now,.05);
   L.rg.gain.setTargetAtTime(.015*Math.min(1,Math.max(0,vs/150)),now,.05);
-  L.lay.rain.gain.setTargetAtTime(rain?1:0,now,.17);L.lay.police.gain.setTargetAtTime(police?1:0,now,.17);L.lay.amb.gain.setTargetAtTime(amb?1:0,now,.17)};
+  L.lay.rain.gain.setTargetAtTime(rain?1:0,now,.17);L.lay.police.gain.setTargetAtTime(police?1:0,now,.17);L.lay.amb.gain.setTargetAtTime(amb?1:0,now,.17);L.lay.charge.gain.setTargetAtTime(charge?1:0,now,.08)};
 // character voice lines (Gemini TTS), one at a time
-const VOICES=["r_student","r_michil","r_aicamera","r_brishti","r_ghumamu","r_tantesi","r_charge","r_license","driver_lagse","masud1","masud2","police_lalbatti","fota_chehara","fota_bairkor","fota_ordhek","fota_dhur"];
+const VOICES=["r_student","r_michil","r_aicamera","r_brishti","r_ghumamu","r_tantesi","r_license","driver_lagse","masud1","masud2","police_lalbatti","fota_chehara","fota_bairkor","fota_ordhek","fota_dhur"];
 const VB={};let vNow=null;
 function loadVoices(){if(!actx)return;for(const v of VOICES)fetch('voice/'+v+'.mp3').then(r=>r.arrayBuffer()).then(b=>actx.decodeAudioData(b)).then(d=>{VB[v]=d}).catch(e=>console.log('voice',v,e))}
 window.voicePlay=function(n,delay){if(!actx||!VB[n])return;if(vNow){try{vNow.stop()}catch(e){}}

@@ -11,7 +11,7 @@ seen_bhasa = set()
 CHALOK_VOICE = {"MAMA, STUDENT HOILE": "r_student", "ABAR MICHIL, MAMA!": "r_michil",
                 "AI CAMERA CHOLCHE TATE KI,": "r_aicamera", "BRISHTI-TE O TESLA CHOLE,": "r_brishti",
                 "TORE MAIRA AMI GHUMAMU,": "r_ghumamu", "AMI TANTESI,": "r_tantesi"}
-BHASA_VOICE = {"AMAR CHARGE,": "r_charge", "EKTU LAGSE, TATE KI HOISE?": "driver_lagse"}
+BHASA_VOICE = {"EKTU LAGSE, TATE KI HOISE?": "driver_lagse"}
 KHOBOR_VOICE = [("Lal batti bhangso", "police_lalbatti"), ("chor chor bhab", "fota_chehara"),
                 ("Ja ache bair kor", "fota_bairkor"), ("Ordhek raikha gelam", "fota_ordhek"),
                 ("Dhur mia", "fota_dhur")]
@@ -23,14 +23,14 @@ def obostha(g):
     return dict(L=g.level, v=abs(g.gari_goti), taka=g.taka, dh=g.dhakka, kh=g.khoti, rain=bool(g.brishti),
                 ck=(ck[0] if ck else None), kb=(g.khobor if g.khobor_baki > 0 else ""), police=g.police is not None,
                 amb=(a is not None and abs(a["y"] - g.gari_y) < 500), ura=g.ura_obostha, st=g.obostha,
-                jatri=g.jatri is not None, masud=g.masud_gona)
+                jatri=g.jatri is not None, masud=g.masud_gona, cs=g.charge_obostha)
 
 
 def update(g):
     e = obostha(g)
     khela = e["st"] == "khela"
     js.sfxState(e["v"] if khela else 0.0, e["rain"] and e["st"] in ("khela", "thama"),
-                e["police"] and khela, e["amb"] and khela)
+                e["police"] and khela, e["amb"] and khela, e["cs"] == "charge" and e["st"] in ("khela", "thama"))
     p = ager.get("e")
     if horn_chap[0]:
         js.sfxPlay("horn"); horn_chap[0] = False
@@ -44,6 +44,8 @@ def update(g):
         if e["st"] == "khela_shesh" and p["st"] != "khela_shesh": js.sfxPlay("lose")
         if "shock" in e["kb"].lower() and "shock" not in p["kb"].lower(): js.sfxPlay("zap")
         if e["ura"] == "uthche" and p["ura"] != "uthche": js.sfxPlay("whoosh")
+        if e["cs"] == "lagano" and p["cs"] != "lagano": js.sfxPlay("plug")  # charger lagano
+        if e["cs"] == "khola" and p["cs"] != "khola": js.sfxPlay("unplug")
         # voices
         if e["ck"] and e["ck"] != p["ck"] and e["ck"] in CHALOK_VOICE: js.voicePlay(CHALOK_VOICE[e["ck"]], 0)
         if e["kb"] and e["kb"] != p["kb"]:
