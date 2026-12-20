@@ -14,6 +14,11 @@ Tesla Chaalai - 3D battery rickshaw driving game | CSE423 Computer Graphics Lab 
 ## 🔊 Sound effect version (additional, not submitted)
 [`Sound_Version/`](Sound_Version): a separate launcher that runs the submitted game unchanged and adds sound effects with pygame (`pip install pygame`, then `cd Sound_Version` and `python Tesla_Chaalai_Sound.py`).
 
+## 🌐 Play in the browser (additional, not submitted)
+**Live: https://tesla-chaalai.vercel.app** (no install; works on laptop, phone, iPad)
+
+This is an extra web version made after submission. It is **not** part of the submitted project. It runs the submitted game file **unchanged** in the browser (Pyodide + a small WebGL stand-in for the OpenGL/GLU/GLUT calls), and adds sound effects and character voice lines. Code: [`Web_Version/`](Web_Version) (deployed on Vercel from this folder).
+
 ## 📄 Project Specification
 - [`Docs/Tesla_Chaalai_Project_Specification.pdf`](Docs/Tesla_Chaalai_Project_Specification.pdf) — full spec doc (Part 1 + Part 2)
 - [`Docs/Gameplay_Specification.md`](Docs/Gameplay_Specification.md) — Part 2: detailed gameplay specification (how every part of the game works)
