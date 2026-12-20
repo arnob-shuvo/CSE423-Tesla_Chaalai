@@ -11,6 +11,9 @@ Tesla Chaalai - 3D battery rickshaw driving game | CSE423 Computer Graphics Lab 
 ## 🎬 Gameplay Demo Video
 - [Google Drive folder: gameplay demonstration video](https://drive.google.com/drive/folders/1RCbtHWSJLHwcw2OhP259L7MXMJHFR5xr?usp=sharing) (about 5 minutes, submitted game file-ta autopilot (X) diye chalano)
 
+## 🔊 Sound effect version (additional, not submitted)
+[`Sound_Version/`](Sound_Version): a separate launcher that runs the submitted game unchanged and adds sound effects with pygame (`pip install pygame`, then `cd Sound_Version` and `python Tesla_Chaalai_Sound.py`).
+
 ## 📄 Project Specification
 - [`Docs/Tesla_Chaalai_Project_Specification.pdf`](Docs/Tesla_Chaalai_Project_Specification.pdf) — full spec doc (Part 1 + Part 2)
 - [`Docs/Gameplay_Specification.md`](Docs/Gameplay_Specification.md) — Part 2: detailed gameplay specification (how every part of the game works)
