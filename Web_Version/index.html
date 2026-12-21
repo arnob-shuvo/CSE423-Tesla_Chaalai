@@ -26,6 +26,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.
 .tb{display:flex;align-items:center;justify-content:center;border-radius:9px;background:rgba(255,255,255,.14);border:1.5px solid rgba(255,255,255,.35);color:#fff;font-weight:600;font-size:12px;height:30px;padding:0 9px;white-space:nowrap;-webkit-tap-highlight-color:transparent;touch-action:none;user-select:none;-webkit-user-select:none}
 .tb.big{width:70px;height:70px;border-radius:50%;font-size:20px;padding:0}
 .tb.on{background:rgba(255,204,51,.55)}
+body .tb.cheat.active,body.touch #topbar .tb.cheat.active{background:rgba(60,200,90,.75);border-color:#7dff9a}
 .grp{display:flex;gap:10px;pointer-events:auto}
 .row{display:flex;justify-content:space-between;align-items:flex-end;width:100%}
 #keys{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;pointer-events:auto}
@@ -65,13 +66,13 @@ body.touch #fps{display:none}
   <div id="err"></div>
 </div>
 <div id="touch">
-    <div id="topbar"><div class="tb" data-k="\r">Enter</div><div class="tb" data-k="h">Horn</div><div class="tb" id="more">⌨ More keys</div></div>
+    <div id="topbar"><div class="tb" data-k="\r">Enter</div><div class="tb" data-k="h">Horn</div><div class="tb cheat" data-k="x" data-once="1">X cheat</div><div class="tb" id="more">⌨ More keys</div></div>
     <div id="keys">
       <div class="tb" data-k="\r">Enter</div><div class="tb" data-k="h">H horn</div><div class="tb" data-k="e">E charge</div>
       <div class="tb" data-k="f">F fly</div><div class="tb" data-k="c">C cam</div><div class="tb" data-k="v">V back</div>
       <div class="tb" data-k="q">Q zoom</div><div class="tb" data-k="p">P pause</div><div class="tb" data-k="g">G gfx</div>
       <div class="tb" data-k="m">M rain</div><div class="tb" data-k="n">N night</div><div class="tb" data-k="r">R restart</div>
-      <div class="tb" data-k="k">K</div><div class="tb" data-k="b">B</div>
+      <div class="tb cheat" data-k="x" data-once="1">X cheat</div><div class="tb" data-k="k">K</div><div class="tb" data-k="b">B</div>
     </div>
     <div id="rot">Turn your phone sideways for a bigger view</div>
     <div class="row">
@@ -241,7 +242,7 @@ function setMute(m){muted=m;if(master)master.gain.value=m?0:1;$('#snd').textCont
 // ---------- Python ----------
 function stdlibBlob(){const s=atob(window.PY_STDLIB_B64),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);
   window.PY_STDLIB_B64=null;return URL.createObjectURL(new Blob([u],{type:'application/zip'}))}
-let shim=null, running=false, last=performance.now();
+let shim=null, game=null, running=false, last=performance.now();
 async function boot(){
   try{
     prog(10);msg('Loading Python (about 10 MB, first time only)…');
@@ -255,14 +256,18 @@ async function boot(){
     if(actx){try{buildSfx();startLayers();loadVoices()}catch(e){console.log('sound off:',e)}}
     prog(90);msg('Starting the game…');
     await py.runPythonAsync('import sys\nsys.path.insert(0,"/game")\nimport glshim, sound_web\nimport CSE423_Sec08_Group9_Tesla_Chaalai as game\nsound_web.attach(game)\ngame.main()');
-    shim=py.pyimport("glshim");
+    shim=py.pyimport("glshim");game=py.pyimport("CSE423_Sec08_Group9_Tesla_Chaalai");
     prog(100);$('#load').style.display='none';running=true;requestAnimationFrame(loop);
   }catch(e){showErr(e)}
 }
+// X button lights up green while cheat (auto drive) is on
+let lastCheat=0,cheatOn=null;
+function showCheat(){try{const on=!!game.auto_chalano;if(on!==cheatOn){cheatOn=on;for(const b of document.querySelectorAll('.cheat'))b.classList.toggle('active',on)}}catch(e){}}
 function loop(){
   if(!running)return;
   try{shim.tick()}catch(e){running=false;showErr(e);return}
-  const t=performance.now();if(t-last>1000){$('#fps').textContent=Math.round(frames*1000/(t-last))+' FPS';frames=0;last=t}
+  const t=performance.now();if(t-lastCheat>250){lastCheat=t;showCheat()}
+  if(t-last>1000){$('#fps').textContent=Math.round(frames*1000/(t-last))+' FPS';frames=0;last=t}
   requestAnimationFrame(loop);
 }
 // ---------- input ----------
@@ -277,7 +282,7 @@ for(const b of document.querySelectorAll('[data-k]')){
   const fire=()=>{if(shim)try{shim.key(k)}catch(e){showErr(e)}};
   const up=e=>{clearTimeout(tmo);clearInterval(iv);b.classList.remove('on')};
   b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);b.classList.add('on');fire();
-    tmo=setTimeout(()=>{iv=setInterval(fire,33)},400)});
+    if(!b.dataset.once)tmo=setTimeout(()=>{iv=setInterval(fire,33)},400)}); // X is a toggle: one press, no repeat
   b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);
 }
 addEventListener('pointerdown',()=>window.focus());
