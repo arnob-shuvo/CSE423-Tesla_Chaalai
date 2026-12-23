@@ -4,7 +4,7 @@
 
 Additional work done after submission; it is not part of the submitted project.
 
-The submitted game file (`Final/CSE423_Sec08_Group9_Tesla_Chaalai.py`) runs here in the browser **unchanged**.
+The submitted game file (`SUBMITTED_GAME/CSE423_Sec08_Group9_Tesla_Chaalai.py`) runs here in the browser **unchanged**.
 `game.txt` is a byte-for-byte copy of it (saved as .txt only so web hosts serve it as plain text).
 
 How it works

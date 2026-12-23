@@ -13,4 +13,4 @@ CSE423 Computer Graphics Lab Project · Fall 2026 · Section 08 · Group 9
 
 **Etai final. Ei file-e ar kono change korbo na. Demo/viva-te etai chalabo.**
 
-Chalano: ei `Final` folder theke `python CSE423_Sec08_Group9_Tesla_Chaalai.py`. Lab-er `OpenGL` setup folder ([`OpenGL/`](OpenGL)) ei folder-ei deya ache, alada kore lagbe na.
+Chalano: ei `SUBMITTED_GAME` folder theke `python CSE423_Sec08_Group9_Tesla_Chaalai.py`. Lab-er `OpenGL` setup folder ([`OpenGL/`](OpenGL)) ei folder-ei deya ache, alada kore lagbe na.

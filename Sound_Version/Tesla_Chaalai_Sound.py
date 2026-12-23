@@ -1,7 +1,7 @@
 # Tesla Chaalai - sound effect version (alada launcher)
 # Jomа deya game file (CSE423_Sec08_Group9_Tesla_Chaalai.py) ekdom hubuhu thake, ekhane kono line bodlano hoy na.
 # Ei file shudhu oi file-ta import kore, protiti frame-e game-er obostha dekhe pygame diye shobdo bajay.
-# Chalano: ei file ar CSE423_Sec08_Group9_Tesla_Chaalai.py ek-i folder-e rakhun (ba repo-te Final folder thakle
+# Chalano: ei file ar CSE423_Sec08_Group9_Tesla_Chaalai.py ek-i folder-e rakhun (ba repo-te SUBMITTED_GAME folder thakle
 # shekhan thekei nibe), tarpor
 #     python Tesla_Chaalai_Sound.py
 # pygame na thakle:  pip install pygame   (na thakleo game cholbe, shudhu shobdo hobe na)
@@ -11,8 +11,8 @@ import os, sys, math, random, array, importlib.util
 
 GAME_FILE = "CSE423_Sec08_Group9_Tesla_Chaalai.py"
 here = os.path.dirname(os.path.abspath(__file__))
-# game file ar lab-er OpenGL folder: ei folder-e, na hole repo-r Final folder-e
-for jayga in (here, os.path.join(here, os.pardir, "Final")):
+# game file ar lab-er OpenGL folder: ei folder-e, na hole repo-r SUBMITTED_GAME folder-e
+for jayga in (here, os.path.join(here, os.pardir, "SUBMITTED_GAME")):
     if os.path.exists(os.path.join(jayga, GAME_FILE)):
         here = os.path.abspath(jayga); break
 sys.path.insert(0, here)
