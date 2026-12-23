@@ -4,7 +4,12 @@ This is **not** the submitted version. The submitted game is [`SUBMITTED_GAME/CS
 
 `Tesla_Chaalai_Sound.py` imports the submitted file as it is and plays sound effects with pygame while the game runs:
 motor hum that follows the speed, rain, police siren, ambulance siren, horn, coin, crash, bubble pop, passenger bell,
-level chime, live-wire zap, take-off whoosh, win and game-over tunes. All sounds are generated in code; no sound files are needed.
+level chime, live-wire zap, take-off whoosh, win and game-over tunes, and the illegal charging sound (plug, hum, unplug). These effects are generated in code.
+
+It also plays the same Bangla voice lines as the demo video (passengers, fares, "Mama, jaben?", police, Fota Jahangir, the driver...).
+The voice files are read from `../Web_Version/voice`, so keep the repo folders together
+(or copy that `voice` folder next to `Tesla_Chaalai_Sound.py`).
+
 No line of the submitted game is changed, and no OpenGL function is added.
 
 ## Run

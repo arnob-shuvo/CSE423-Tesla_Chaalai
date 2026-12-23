@@ -19,7 +19,7 @@ This is the only file we submitted (buX project submission form, 14 Dec 2026, 2:
 | [`SUBMITTED_GAME`](SUBMITTED_GAME) | The final game, with the lab `OpenGL` folder it needs to run | ✅ **Yes** (the game file) |
 | [`Docs`](Docs) | Project specification: [full PDF](Docs/Tesla_Chaalai_Project_Specification.pdf) and [detailed gameplay](Docs/Gameplay_Specification.md) | No, for reading |
 | [`Web_Version`](Web_Version) | Extra: the same game in a browser. **[Play it here](https://tesla-chaalai.vercel.app)** | No, made later |
-| [`Sound_Version`](Sound_Version) | Extra: the same game with sound effects | No, made later |
+| [`Sound_Version`](Sound_Version) | Extra: the same game with sound effects and the demo video's voices | No, made later |
 | [`Old_Versions`](Old_Versions) | Early development files, kept for history | No |
 
 ## 👥 Team

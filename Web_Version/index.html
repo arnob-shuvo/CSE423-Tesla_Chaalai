@@ -216,25 +216,37 @@ function startLayers(){
   for(const [k,b] of [['rain',rain],['police',police],['amb',amb],['charge',chg]]){const g=actx.createGain();g.gain.value=0;g.connect(bus);const s=actx.createBufferSource();s.buffer=b;s.loop=true;s.connect(g);s.start();lay[k]=g}
   L={mg,os,rg,lay,vs:[]};
 }
-let bus=null;
+let bus=null,duck=null;
 try{actx=new AC({sampleRate:SR})}catch(e){try{actx=new AC()}catch(e2){}}
 if(actx){master=actx.createGain();master.connect(actx.destination);
   // the video's mix goes through tanh(x*1.2)*0.8: the same soft limiter here
   const ws=actx.createWaveShaper(),cv=new Float32Array(2049);for(let i=0;i<cv.length;i++){const x=(i/1024-1)*1.5;cv[i]=Math.tanh(x*1.2)*.8}
-  ws.curve=cv;bus=actx.createGain();bus.gain.value=1/1.5;bus.connect(ws);ws.connect(master);}
-window.sfxPlay=function(n){if(!actx||!SFX[n])return;const s=actx.createBufferSource();s.buffer=SFX[n];s.connect(bus);s.start()};
+  ws.curve=cv;bus=actx.createGain();bus.gain.value=1/1.5;bus.connect(ws);duck=actx.createGain();ws.connect(duck);duck.connect(master);}
+window.sfxPlay=function(n){if(!actx||!SFX[n])return;const s=actx.createBufferSource();s.buffer=SFX[n];if(n==='plug'||n==='unplug'){const g=actx.createGain();g.gain.value=.6;s.connect(g);g.connect(bus)}else s.connect(bus);s.start()};
 window.sfxState=function(v,rain,police,amb,charge){if(!L)return;const now=actx.currentTime;
   L.vs.push(v);if(L.vs.length>5)L.vs.shift();const vs=L.vs.reduce((a,b)=>a+b,0)/L.vs.length;
   for(const [o,m] of L.os)o.frequency.setTargetAtTime((70+vs*.5)*m,now,.03);
   L.mg.gain.setTargetAtTime(Math.min(1,Math.max(0,vs/60)),now,.05);
   L.rg.gain.setTargetAtTime(.015*Math.min(1,Math.max(0,vs/150)),now,.05);
-  L.lay.rain.gain.setTargetAtTime(rain?1:0,now,.17);L.lay.police.gain.setTargetAtTime(police?1:0,now,.17);L.lay.amb.gain.setTargetAtTime(amb?1:0,now,.17);L.lay.charge.gain.setTargetAtTime(charge?1:0,now,.08)};
-// character voice lines (Gemini TTS), one at a time
-const VOICES=["r_student","r_michil","r_aicamera","r_brishti","r_ghumamu","r_tantesi","r_license","driver_lagse","masud1","masud2","police_lalbatti","fota_chehara","fota_bairkor","fota_ordhek","fota_dhur"];
-const VB={};let vNow=null;
-function loadVoices(){if(!actx)return;for(const v of VOICES)fetch('voice/'+v+'.mp3').then(r=>r.arrayBuffer()).then(b=>actx.decodeAudioData(b)).then(d=>{VB[v]=d}).catch(e=>console.log('voice',v,e))}
-window.voicePlay=function(n,delay){if(!actx||!VB[n])return;if(vNow){try{vNow.stop()}catch(e){}}
-  const s=actx.createBufferSource(),g=actx.createGain();g.gain.value=1.1;s.buffer=VB[n];s.connect(g);g.connect(master);s.start(actx.currentTime+(delay||0));vNow=s};
+  L.lay.rain.gain.setTargetAtTime(rain?1:0,now,.17);L.lay.police.gain.setTargetAtTime(police?1:0,now,.17);L.lay.amb.gain.setTargetAtTime(amb?1:0,now,.17);L.lay.charge.gain.setTargetAtTime(charge?.6:0,now,.08)};
+// character voice lines (Gemini TTS), same clips and mix as the demo video (v17): one line at a time, the next
+// line waits its turn, the other sounds drop to 55% under a voice, a roadside "Mama, jaben?" may sit quietly under it
+const VOICES=["driver_lagse","fota_bairkor","fota_chehara","fota_dhur","fota_ordhek","j_bharanai","j_chakuri","j_chhatro","j_khalamma","j_officer","mama_jaben_f","mama_jaben_m","mama_jaben_m2","masud1","masud2","pay_chak_bad","pay_chak_bad_53","pay_chak_bad_56","pay_chh_bad","pay_chh_bad_22","pay_chh_bad_29","pay_chh_ok","pay_chh_ok_45","pay_chh_ok_46","pay_chh_ok_48","pay_chh_ok_58","pay_khal_ok","pay_khal_ok_62","pay_khal_ok_70","pay_khal_ok_89","pay_off_bad","pay_off_bad_60","pay_off_ok","pay_off_ok_108","pay_off_ok_135","pay_off_ok_147","pay_off_ok_160","police_lalbatti","r_aicamera","r_brishti","r_charge","r_ghumamu","r_license","r_michil","r_student","r_tantesi"];
+const VB={};let vNow=null,vQ=[],vTmr=0;const VGAIN=.92,VWAIT=10;
+function loadVoices(){if(!actx)return;for(const v of VOICES)fetch('voice/'+v+'.mp3').then(r=>{if(!r.ok)throw r.status;return r.arrayBuffer()}).then(b=>actx.decodeAudioData(b)).then(d=>{VB[v]=d}).catch(e=>console.log('voice',v,e))}
+window.voiceHas=n=>!!VB[n];
+function voiceStart(n,gain){const s=actx.createBufferSource(),g=actx.createGain();g.gain.value=gain;s.buffer=VB[n];s.connect(g);g.connect(master);s.start();return s}
+function voiceDuck(on){duck.gain.setTargetAtTime(on?.55:1,actx.currentTime,.03)}
+function voicePump(){clearTimeout(vTmr);const now=actx.currentTime;vQ=vQ.filter(q=>q.till>=now);
+  if(!vQ.length){if(!vNow)voiceDuck(false);return}
+  const q=vQ[0];if(q.at>now){vTmr=setTimeout(voicePump,(q.at-now)*1000+5);return}
+  if(vNow){if(!q.cut)return;const o=vNow;vNow=null;try{o.stop()}catch(e){}}
+  vQ.shift();voiceDuck(true);const s=voiceStart(q.n,VGAIN);vNow=s;s.onended=()=>{if(vNow===s){vNow=null;voicePump()}}}
+// mode "quiet": play softly if someone is already talking; mode "cut": drop what is waiting and take over (game over line)
+window.voicePlay=function(n,delay,mode){if(!actx||!VB[n]||actx.state!=='running')return;const now=actx.currentTime,at=now+(delay||0);
+  if(mode==='quiet'&&(vNow||vQ.length)){voiceStart(n,VGAIN*.6);return}
+  if(mode==='cut')vQ=[];
+  if(!vQ.some(q=>q.n===n))vQ.push({n,at,till:at+VWAIT,cut:mode==='cut'});voicePump()};
 function unlock(){if(actx&&actx.state!=='running')actx.resume()}
 addEventListener('pointerdown',unlock);addEventListener('keydown',unlock);
 function setMute(m){muted=m;if(master)master.gain.value=m?0:1;$('#snd').textContent=m?'🔇':'🔊'}

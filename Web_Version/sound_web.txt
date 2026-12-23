@@ -17,6 +17,33 @@ KHOBOR_VOICE = [("Lal batti bhangso", "police_lalbatti"), ("chor chor bhab", "fo
                 ("Dhur mia", "fota_dhur")]
 
 
+# ---- demo video v17-er notun voice line: jatri-r kotha, bhara deoya, "Mama, jaben?", charge ----
+JATRI_VOICE = ["khal", "chak", "chh", "off"]  # JATRI_DHORON-er shiriyal onujayi
+UTHA_VOICE = ["j_khalamma", "j_chakuri", "j_chhatro", "j_officer"]
+DAAK_VOICE = ["mama_jaben_f", "mama_jaben_m2", "mama_jaben_m", "mama_jaben_m2"]
+
+
+def khobor_voice(g, lekha):
+    """khobor_dao-r lekha theke voice-er nam; thik oi taka-r clip na thakle taka chara clip."""
+    if "Namar jayga periye gelen" in lekha:
+        return ["j_bharanai"]
+    for i, d in enumerate(g.JATRI_DHORON):
+        if lekha == '%s: "%s"' % (d[0], d[4]):
+            return [UTHA_VOICE[i]]
+        for kemon, k in (("ok", 5), ("bad", 6)):
+            aage, pore = d[k].split("%d")
+            if lekha.startswith(aage):
+                baki = lekha[len(aage):]
+                n = len(baki) - len(baki.lstrip("0123456789"))
+                if n and baki[n:].startswith(pore):
+                    m = "pay_%s_%s" % (JATRI_VOICE[i], kemon)
+                    return ["%s_%s" % (m, baki[:n]), m]
+    return []
+
+
+shesh_pad = [None]  # kon jatri ek bar "Mama, jaben?" bole felse
+
+
 def obostha(g):
     ck = g.chalok_kotha
     a = g.ambulance
@@ -46,6 +73,7 @@ def update(g):
         if e["ura"] == "uthche" and p["ura"] != "uthche": js.sfxPlay("whoosh")
         if e["cs"] == "lagano" and p["cs"] != "lagano": js.sfxPlay("plug")  # charger lagano
         if e["cs"] == "khola" and p["cs"] != "khola": js.sfxPlay("unplug")
+        if e["cs"] == "charge" and p["cs"] != "charge": js.voicePlay("r_charge", 0)
         # voices
         if e["ck"] and e["ck"] != p["ck"] and e["ck"] in CHALOK_VOICE: js.voicePlay(CHALOK_VOICE[e["ck"]], 0)
         if e["kb"] and e["kb"] != p["kb"]:
@@ -53,7 +81,11 @@ def update(g):
                 if key in e["kb"]:
                     js.voicePlay(v, 0)
         if e["masud"] > p["masud"]: js.voicePlay("masud1" if (e["masud"] - 1) % 2 == 0 else "masud2", 0)
-        if e["st"] == "khela_shesh" and p["st"] != "khela_shesh": js.voicePlay("r_license", 2.4)
+        if e["st"] == "khela_shesh" and p["st"] != "khela_shesh": js.voicePlay("r_license", 1.2, "cut")
+    pad = g.jatri_pad
+    if e["st"] == "khela" and pad is not None and 0 < pad["y"] - g.gari_y < 900 and pad["y"] != shesh_pad[0]:
+        shesh_pad[0] = pad["y"]  # "MAMA, JABEN?" sign-ta ekhon dekha jacche
+        js.voicePlay(DAAK_VOICE[pad["dhoron"]], 0, "quiet")
     ekhon = set()
     for b in g.bhasa_lekha:  # a floating line that was not there last frame is new
         ekhon.add(id(b))
@@ -64,7 +96,7 @@ def update(g):
 
 
 def attach(g):
-    asol_idle, asol_horn = g.idle, g.horn_bajao
+    asol_idle, asol_horn, asol_khobor = g.idle, g.horn_bajao, g.khobor_dao
 
     def idle_shobdo_shoho():
         asol_idle()
@@ -77,5 +109,16 @@ def attach(g):
         horn_chap[0] = True
         return asol_horn(*a, **k)
 
+    def khobor_shobdo_shoho(lekha, *a, **k):
+        try:
+            for v in khobor_voice(g, lekha):
+                if js.voiceHas(v):
+                    js.voicePlay(v, 0)
+                    break
+        except Exception as ex:
+            print("Sound error:", ex)
+        return asol_khobor(lekha, *a, **k)
+
+    g.khobor_dao = khobor_shobdo_shoho
     g.idle = idle_shobdo_shoho
     g.horn_bajao = horn_shobdo_shoho
